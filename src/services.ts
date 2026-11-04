@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { backoffDelay, BACKOFF_MAX_MS } from './backoff.js'
 import type { ServiceDeclaration } from './declaration.js'
 import type { ContainerRuntime } from './runtime.js'
@@ -12,12 +13,16 @@ import type { Finding, ServiceRecord, Store } from './store.js'
  *    and a network of its own with no way out; an untrusted one under gVisor (`runsc`).
  * When it stops on its own it is started again after a backoff (1 s doubling to 5 min, with jitter), and after too
  * many restarts in a row it is marked failed.
+ * Its only way out is the host's egress proxy (step H4, egress.ts): the host joins the service's network as
+ * `shade-egress`, and the service gets HTTPS_PROXY with its name and a token of its own.
  */
 
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */
 export const TRIVY_IMAGE = 'aquasec/trivy:0.65.0@sha256:a22415a38938a56c379387a8163fcb0ce38b10ace73e593475d3658d578b2436'
 /** Trivy's database, kept between scans. */
 export const TRIVY_CACHE_VOLUME = 'shade-host-trivy-cache'
+/** The host's name on each service's network, where the egress proxy listens. */
+export const EGRESS_ALIAS = 'shade-egress'
 /** The label on everything the host creates for a service. */
 export const SERVICE_LABEL = 'shade-host.service'
 
@@ -46,6 +51,12 @@ export interface ManagerOptions {
   storageLimit: 'auto' | 'on' | 'off'
   /** Restarts in a row before a service is marked failed. */
   maxRestarts: number
+  /** The egress proxy's port. */
+  egressPort?: number
+  /** The host's own container, joined to each service's network for the egress. Unset: the network's gateway. */
+  hostContainer?: string | undefined
+  /** Where the host's own lines about a service go; it also copies the log before the container is replaced. */
+  recorder?: { note: (service: string, text: string) => Promise<void>, collect: (service: string) => Promise<void> }
   random?: () => number
   now?: () => Date
 }
@@ -117,6 +128,12 @@ export function runArgs(declaration: ServiceDeclaration, options: { gvisor: bool
   args.push(declaration.image)
   assertConfined(args)
   return args
+}
+
+/** The proxy settings a service gets: its name and token, to the host's egress. Most HTTP clients read these. */
+export function proxyEnv(name: string, token: string, address: string): Record<string, string> {
+  const url = `http://${name}:${token}@${address}`
+  return { HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url }
 }
 
 /** Flags no service ever gets, in any spelling: a last check on the arguments, whatever built them. */
@@ -220,6 +237,18 @@ export class ServiceManager {
     return this.live.get(name)?.work ?? Promise.resolve()
   }
 
+  /** A line of the host's own in the service's log; a failure to write it never stops the work. */
+  private note(name: string, text: string): Promise<void> {
+    return this.options.recorder?.note(name, text).catch(() => {}) ?? Promise.resolve()
+  }
+
+  /** What the egress proxy lets a service do: only while it runs, with its token and declared hosts. */
+  egressGrant(name: string): { token: string, hosts: readonly string[] } | undefined {
+    const record = this.options.store.services.get(name)
+    if (!record?.egressToken || !['running', 'restarting'].includes(record.status)) return undefined
+    return { token: record.egressToken, hosts: record.declaration.capabilities.network?.hosts ?? [] }
+  }
+
   private async update(record: ServiceRecord, change: Partial<ServiceRecord>): Promise<void> {
     Object.assign(record, change)
     for (const key of Object.keys(change) as (keyof ServiceRecord)[]) {
@@ -235,7 +264,7 @@ export class ServiceManager {
   async register(declaration: ServiceDeclaration, trusted: boolean) {
     const existing = this.options.store.services.get(declaration.name)
     if (existing && !['stopped', 'failed'].includes(existing.status)) throw new HostError('CONFLICT', `${declaration.name} is ${existing.status}: stop it before registering it again`)
-    const record: ServiceRecord = { declaration, trusted, approvedAt: this.now().toISOString(), desired: 'stopped', status: 'stopped', restarts: 0 }
+    const record: ServiceRecord = { declaration, trusted, approvedAt: this.now().toISOString(), desired: 'stopped', status: 'stopped', restarts: 0, egressToken: randomBytes(24).toString('hex') }
     this.options.store.services.set(declaration.name, record)
     await this.options.store.save()
     return serviceView(record, this.options.gvisor)
@@ -259,6 +288,7 @@ export class ServiceManager {
     this.cancel(live)
     await this.update(record, { desired: 'stopped', status: 'stopped', error: undefined })
     await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
+    await this.note(name, 'stopped')
     return serviceView(record, this.options.gvisor)
   }
 
@@ -313,6 +343,7 @@ export class ServiceManager {
   private async fail(record: ServiceRecord, generation: number, error: string, findings?: Finding[]): Promise<void> {
     if (this.stale(record.declaration.name, generation)) return
     await this.update(record, { desired: 'stopped', status: 'failed', error, ...(findings ? { findings } : {}) })
+    await this.note(record.declaration.name, `failed: ${error}`)
   }
 
   private dockerInfo(): Promise<DockerInfo> {
@@ -381,9 +412,15 @@ export class ServiceManager {
 
     const network = await this.ensureNetwork(name)
     if (network) return this.fail(record, generation, network)
+    const proxy = await this.egressAddress(name)
+    if (!proxy.ok) return this.fail(record, generation, proxy.error)
+    record.egressToken ??= randomBytes(24).toString('hex')
+    const env = proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort ?? 3128}`) : {}
+    // What the old container wrote is kept before it goes.
+    await this.options.recorder?.collect(name).catch(() => {})
     await this.runtime.docker(['rm', '--force', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     if (this.stale(name, generation)) return
-    const run = await this.runtime.docker(runArgs(record.declaration, { gvisor, storageLimit: await this.storageLimit() }), { timeoutMs: COMMAND_TIMEOUT_MS })
+    const run = await this.runtime.docker(runArgs(record.declaration, { gvisor, storageLimit: await this.storageLimit(), env }), { timeoutMs: COMMAND_TIMEOUT_MS })
     if (this.stale(name, generation)) {
       // A stop came while it started: it does not run.
       await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
@@ -391,7 +428,27 @@ export class ServiceManager {
     }
     if (run.code !== 0) return this.fail(record, generation, `Docker did not start it: ${lastLine(run.stderr)}`)
     await this.update(record, { status: 'running', startedAt: this.now().toISOString() })
+    await this.note(name, `started ${image}${gvisor ? ' under gVisor' : ''}`)
     return this.watch(record, generation)
+  }
+
+  /**
+   * Where the service reaches the egress proxy: the host's own container joined to its network as `shade-egress`, or,
+   * when the host does not run in a container, the network's gateway. A service that declares hosts and cannot reach
+   * the proxy does not start.
+   */
+  private async egressAddress(name: string): Promise<{ ok: true, host?: string } | { ok: false, error: string }> {
+    const network = networkName(name)
+    const hosts = this.recordOf(name).declaration.capabilities.network?.hosts ?? []
+    if (this.options.hostContainer) {
+      const joined = await this.runtime.docker(['network', 'connect', '--alias', EGRESS_ALIAS, network, this.options.hostContainer], { timeoutMs: COMMAND_TIMEOUT_MS })
+      if (joined.code !== 0 && !/already exists|already attached/i.test(joined.stderr)) return { ok: false, error: `The host could not join the service's network: ${lastLine(joined.stderr)}` }
+      return { ok: true, host: EGRESS_ALIAS }
+    }
+    const gateway = await this.runtime.docker(['network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Gateway}}{{end}}', network], { timeoutMs: COMMAND_TIMEOUT_MS })
+    const address = gateway.code === 0 ? gateway.stdout.trim() : ''
+    if (address) return { ok: true, host: address.includes(':') ? `[${address}]` : address }
+    return hosts.length ? { ok: false, error: 'The service declares hosts, and its network has no way to the egress proxy: set SHADE_HOST_CONTAINER' } : { ok: true }
   }
 
   /** The service's own network, internal (no way out), made once. An error message when it cannot be used. */
@@ -416,6 +473,7 @@ export class ServiceManager {
       return this.fail(record, generation, `It stopped ${restarts} times in a row${exitCode !== undefined ? `, last with exit code ${exitCode}` : ''}`)
     }
     await this.update(record, { status: 'restarting', restarts, lastExitCode: exitCode })
+    await this.note(name, `stopped on its own${exitCode !== undefined ? ` with exit code ${exitCode}` : ''}; restart ${restarts} of ${this.options.maxRestarts}`)
     const live = this.liveOf(name)
     await new Promise<void>((resolve) => {
       live.wake = resolve

@@ -38,6 +38,8 @@ export const ServiceRecord = z.object({
   /** Restarts since it last ran steadily. */
   restarts: z.number().int().min(0),
   startedAt: z.string().optional(),
+  /** The service's own token on the egress proxy (step H4). */
+  egressToken: z.string().optional(),
   lastExitCode: z.number().int().optional()
 })
 export type ServiceRecord = z.infer<typeof ServiceRecord>

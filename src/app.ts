@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { checkDeclaration } from './declaration.js'
 import type { HostConfig } from './config.js'
+import type { Recorder } from './oversight.js'
 import { HostError, type ServiceManager } from './services.js'
 
 /*
@@ -12,12 +13,23 @@ import { HostError, type ServiceManager } from './services.js'
  * - `POST /v1/services`: an approved declaration registered, `{ declaration, trusted }` (step H3).
  * - `GET /v1/services`, `GET /v1/services/:name`: their status (pulling, scanning, running, restarting, failed, stopped).
  * - `POST /v1/services/:name/start`, `/stop`: a start answers at once (202); follow it with the status.
- * - `GET /v1/services/:name/logs?lines=N`: the last lines it wrote.
+ * - `GET /v1/services/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_HOST_KEEP_DAYS (step H4).
+ * - `GET /v1/services/:name/metrics?since=…`: its `docker stats` samples, kept as long (step H4).
  * Every `/v1` route needs the shared token.
  */
 
 /** The most log lines one answer gives. */
 const MAX_LOG_LINES = 5000
+/** The most samples one answer gives: three days at one every half minute. */
+const MAX_SAMPLES = 8640
+const DAY_MS = 24 * 60 * 60_000
+
+/** A `since` query as an ISO time, `fallback` when there is none; undefined when it is not a time. */
+function sinceOf(value: string | undefined, fallback: string | undefined): string | undefined | false {
+  if (value === undefined) return fallback
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? false : new Date(time).toISOString()
+}
 
 const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
 
@@ -36,7 +48,7 @@ function sameToken(given: string, token: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services?: ServiceManager): Hono {
+export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services?: ServiceManager, recorder?: Recorder): Hono {
   const app = new Hono()
 
   app.get('/health', c => c.json({ ok: true }))
@@ -99,8 +111,24 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
 
     app.get('/v1/services/:name/logs', async (c) => {
       const lines = Math.min(Math.max(Number.parseInt(c.req.query('lines') ?? '200', 10) || 200, 1), MAX_LOG_LINES)
+      const since = sinceOf(c.req.query('since'), undefined)
+      if (since === false) return c.json({ error: { code: 'VALIDATION', message: 'since must be a time, such as 2026-11-04T10:00:00Z' } }, 422)
       try {
-        return c.json({ lines: await services.logs(c.req.param('name'), lines) })
+        const name = c.req.param('name')
+        services.view(name)
+        return c.json({ lines: recorder ? await recorder.logs(name, { lines, ...(since ? { since } : {}) }) : await services.logs(name, lines) })
+      } catch (error) {
+        return refused(c, error)
+      }
+    })
+
+    app.get('/v1/services/:name/metrics', async (c) => {
+      const since = sinceOf(c.req.query('since'), new Date(Date.now() - DAY_MS).toISOString())
+      if (since === false || since === undefined) return c.json({ error: { code: 'VALIDATION', message: 'since must be a time, such as 2026-11-04T10:00:00Z' } }, 422)
+      try {
+        const name = c.req.param('name')
+        services.view(name)
+        return c.json({ samples: recorder ? await recorder.metrics(name, { since, limit: MAX_SAMPLES }) : [] })
       } catch (error) {
         return refused(c, error)
       }
