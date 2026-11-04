@@ -176,6 +176,13 @@ build, push and pin it.
 `SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service, and with `SHADE_HOST_ECHO_IMAGE=<registry>/echo@sha256:…`
 the example service too. CI also builds the host's image and the example's and scans them with Trivy.
 
+## Releasing
+
+A release is a tag `v<version>` matching `package.json`'s version, pushed by hand (`git tag v0.1.0 && git push origin
+v0.1.0`). The `Release` workflow then typechecks and tests the code, builds the image once, scans it with Trivy and
+pushes it to `ghcr.io/shadehq-dev/shade-host:<version>`; its run's summary names the pushed digest. Only a tag starts
+it.
+
 ## Licence
 
 Apache License 2.0 (`LICENSE`). The SHADE name and brand stay RG Digital's (`TRADEMARKS.md`).
