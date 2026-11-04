@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isIP } from 'node:net'
 import { backoffDelay, BACKOFF_MAX_MS } from './backoff.js'
 import type { ServiceDeclaration } from './declaration.js'
 import type { ContainerRuntime } from './runtime.js'
@@ -37,7 +38,7 @@ export const networkName = (service: string) => `shade-svc-${service}`
 /** A refusal the API answers with a status. */
 export class HostError extends Error {
   override name = 'HostError'
-  constructor(readonly code: 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION', message: string) {
+  constructor(readonly code: 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'BAD_GATEWAY' | 'TIMEOUT', message: string) {
     super(message)
   }
 }
@@ -72,6 +73,8 @@ interface DockerInfo {
 interface Live {
   /** Raised by every start and stop: work of an older generation stops where it is. */
   generation: number
+  /** The container's address on its own network, for the run that started at `startedAt` (step H5). */
+  address?: { startedAt: string, ip: string }
   timer?: ReturnType<typeof setTimeout>
   /** Ends the backoff's wait early (a stop). */
   wake?: () => void
@@ -228,6 +231,11 @@ export class ServiceManager {
     return serviceView(this.recordOf(name), this.options.gvisor)
   }
 
+  /** A registered service's approved declaration (step H5: what a call may reach). */
+  declarationOf(name: string): ServiceDeclaration {
+    return this.recordOf(name).declaration
+  }
+
   list() {
     return [...this.options.store.services.values()].map(record => serviceView(record, this.options.gvisor))
   }
@@ -290,6 +298,50 @@ export class ServiceManager {
     await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     await this.note(name, 'stopped')
     return serviceView(record, this.options.gvisor)
+  }
+
+  /**
+   * Takes a service off the host (SHADE revoked it): stops it, removes its container and its network, and forgets it.
+   * Its kept logs and metrics stay until SHADE_HOST_KEEP_DAYS removes them.
+   */
+  async remove(name: string): Promise<void> {
+    this.recordOf(name)
+    const live = this.liveOf(name)
+    this.cancel(live)
+    await this.options.recorder?.collect(name).catch(() => {})
+    await this.runtime.docker(['rm', '--force', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
+    if (this.options.hostContainer) await this.runtime.docker(['network', 'disconnect', '--force', networkName(name), this.options.hostContainer], { timeoutMs: COMMAND_TIMEOUT_MS })
+    await this.runtime.docker(['network', 'rm', networkName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
+    this.live.delete(name)
+    this.options.store.services.delete(name)
+    await this.options.store.save()
+    await this.note(name, 'removed: SHADE revoked it')
+  }
+
+  /**
+   * Where the host reaches a running service (step H5): its container's address on its own network, as Docker gives
+   * it, never a name another container could answer to. CONFLICT unless it runs; read again after every (re)start.
+   */
+  async address(name: string): Promise<string> {
+    const record = this.recordOf(name)
+    if (record.status !== 'running' || !record.startedAt) throw new HostError('CONFLICT', `${name} is ${record.status}, not running`)
+    const live = this.liveOf(name)
+    if (live.address?.startedAt === record.startedAt) return live.address.ip
+    const network = networkName(name)
+    const found = await this.runtime.docker(['inspect', '--format', '{{json .NetworkSettings.Networks}}', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
+    let networks: Record<string, { IPAddress?: unknown }> = {}
+    try {
+      networks = JSON.parse(found.stdout) as typeof networks
+    } catch {}
+    const ip = found.code === 0 ? networks?.[network]?.IPAddress : undefined
+    if (typeof ip !== 'string' || !isIP(ip)) throw new HostError('BAD_GATEWAY', `${name} has no address on its network ${network}`)
+    live.address = { startedAt: record.startedAt, ip }
+    return ip
+  }
+
+  /** A line of the host's own in the service's log, for the calls it forwards (step H5). */
+  noteCall(name: string, text: string): Promise<void> {
+    return this.note(name, text)
   }
 
   /** The last `lines` lines it wrote, both streams, oldest first. */

@@ -27,6 +27,7 @@ describe('a service\'s declaration (decision 0024)', () => {
     expect(problems({ ...declaration, limits: { cpus: 64, memoryMb: 512, diskMb: 1024 } })[0]).toMatch(/^limits\.cpus:/)
     expect(problems({ ...declaration, ports: [8080, 8080] })).toEqual(['ports: 8080 listed twice'])
     expect(problems({ ...declaration, ports: [80] })[0]).toMatch(/^ports\.0:/)
+    expect(problems({ ...declaration, capabilities: { personalData: { purpose: 'Quotes', kept: 'person' } } })).toEqual(['ports: a service that keeps personal data serves a port, where it answers find and erase'])
   })
 })
 

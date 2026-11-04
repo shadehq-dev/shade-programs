@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
+import { forwardCall, personalData, PersonalDataSubject, ServiceCall } from './calls.js'
 import { checkDeclaration } from './declaration.js'
 import type { HostConfig } from './config.js'
 import type { Recorder } from './oversight.js'
@@ -15,6 +16,9 @@ import { HostError, type ServiceManager } from './services.js'
  * - `POST /v1/services/:name/start`, `/stop`: a start answers at once (202); follow it with the status.
  * - `GET /v1/services/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_HOST_KEEP_DAYS (step H4).
  * - `GET /v1/services/:name/metrics?since=…`: its `docker stats` samples, kept as long (step H4).
+ * - `DELETE /v1/services/:name`: a revoked service taken off the host (step H5).
+ * - `POST /v1/services/:name/call`: SHADE's sanctioned call to a running service's port (step H5, calls.ts).
+ * - `POST /v1/services/:name/personal-data/find`, `/erase`: what it keeps about one person (step H5, decision 0018).
  * Every `/v1` route needs the shared token.
  */
 
@@ -33,7 +37,7 @@ function sinceOf(value: string | undefined, fallback: string | undefined): strin
 
 const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
 
-const STATUS = { NOT_FOUND: 404, CONFLICT: 409, VALIDATION: 422 } as const
+const STATUS = { NOT_FOUND: 404, CONFLICT: 409, VALIDATION: 422, BAD_GATEWAY: 502, TIMEOUT: 504 } as const
 
 /** A refusal as the API answers it. */
 function refused(c: Context, error: unknown) {
@@ -48,7 +52,10 @@ function sameToken(given: string, token: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services?: ServiceManager, recorder?: Recorder): Hono {
+/** What a check refused, in a line per problem. */
+const problemsOf = (error: z.ZodError) => error.issues.map(issue => `${issue.path.join('.') || 'the request'}: ${issue.message}`)
+
+export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services?: ServiceManager, recorder?: Recorder, options: { fetchImpl?: typeof fetch } = {}): Hono {
   const app = new Hono()
 
   app.get('/health', c => c.json({ ok: true }))
@@ -104,6 +111,35 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
     app.post('/v1/services/:name/stop', async (c) => {
       try {
         return c.json({ service: await services.stop(c.req.param('name')) })
+      } catch (error) {
+        return refused(c, error)
+      }
+    })
+
+    app.delete('/v1/services/:name', async (c) => {
+      try {
+        await services.remove(c.req.param('name'))
+        return c.body(null, 204)
+      } catch (error) {
+        return refused(c, error)
+      }
+    })
+
+    app.post('/v1/services/:name/call', async (c) => {
+      const call = ServiceCall.safeParse(await c.req.json().catch(() => undefined))
+      if (!call.success) return c.json({ error: { code: 'VALIDATION', message: 'This is not a call: { method, path, port?, headers?, body?, timeoutMs? }', problems: problemsOf(call.error) } }, 422)
+      try {
+        return c.json(await forwardCall(services, c.req.param('name'), call.data, options))
+      } catch (error) {
+        return refused(c, error)
+      }
+    })
+
+    app.post('/v1/services/:name/personal-data/:operation{find|erase}', async (c) => {
+      const subject = PersonalDataSubject.safeParse(await c.req.json().catch(() => undefined))
+      if (!subject.success) return c.json({ error: { code: 'VALIDATION', message: 'Name the person: { email } or { userIds }', problems: problemsOf(subject.error) } }, 422)
+      try {
+        return c.json(await personalData(services, c.req.param('name'), c.req.param('operation') as 'find' | 'erase', subject.data, options))
       } catch (error) {
         return refused(c, error)
       }

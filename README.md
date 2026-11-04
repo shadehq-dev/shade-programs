@@ -9,10 +9,10 @@ with another's. SHADE never needs it: an instance without a host runs as before.
 | Step | What | State |
 | --- | --- | --- |
 | H1 | The repository, its image and CI; the service declaration (`service.json`) and the host's API with its token | built |
-| H2 | SHADE's side: services in the admin, approved like plugins, a token per service | to do |
+| H2 | SHADE's side: services in the admin, approved like plugins, a token per service | built |
 | H3 | Running services: the image scanned, limits, a network each, gVisor for untrusted ones | built |
 | H4 | Oversight: outgoing calls through an egress proxy, logs and metrics | built |
-| H5 | SHADE calling a service; personal data found, exported and erased | to do |
+| H5 | SHADE calling a service; personal data found, exported and erased | built |
 | H6 | A rehearsal beside a test instance, and the first release | to do |
 
 ## A service's declaration
@@ -33,7 +33,9 @@ with another's. SHADE never needs it: an instance without a host runs as before.
 
 The image is pinned by its digest, so what an admin approved is exactly what runs. The capabilities use the words of
 SHADE's capabilities declaration: the public hosts it calls, the SHADE actions its token may perform, and the personal
-data it keeps (`personalData: { purpose, kept }`).
+data it keeps (`personalData: { purpose, kept }`, `kept` being `person` for data kept by email address or `user` for
+data kept by SHADE's user account ids). A service that keeps personal data serves at least one port: SHADE finds and
+erases that data through it (below).
 
 ## Running it
 
@@ -54,7 +56,7 @@ docker run -d --name shade-host   -v /var/run/docker.sock:/var/run/docker.sock -
 | --- | --- |
 | `SHADE_HOST_TOKEN` | The token its SHADE instance sends (`Authorization: Bearer …`), at least 32 characters. Required. |
 | `SHADE_HOST_PORT` | Where it listens; 8090 by default. |
-| `SHADE_API_URL` | The SHADE instance it serves (used from step H2). |
+| `SHADE_API_URL` | The SHADE instance it serves (not read yet). |
 | `SHADE_HOST_DATA` | The folder for its state (`state.json`); `./data` by default, `/data` in the image. |
 | `SHADE_HOST_GVISOR` | `on` (default): untrusted services run under gVisor (`runsc`), and never start where Docker lacks it. `off`: in plain containers, for development only. |
 | `SHADE_HOST_STORAGE_LIMIT` | `auto` (default): a disk limit on the container's layer where the storage driver allows one (btrfs, zfs, devicemapper, overlay2 on xfs). `on` or `off` to choose. |
@@ -77,6 +79,9 @@ Every `/v1` route needs the token. `GET /health` needs none.
 | `POST /v1/services/:name/stop` | Stops it. Its container stays, so its logs can still be read. |
 | `GET /v1/services/:name/logs?lines=N&since=…` | The last lines kept (200 by default, at most 5000): its output and the host's own lines about it (starts, failures, egress decisions). |
 | `GET /v1/services/:name/metrics?since=…` | Its `docker stats` samples from that time on (the last day by default): CPU, memory, processes, network and disk traffic. |
+| `DELETE /v1/services/:name` | Takes a service off the host (SHADE revoked it): stops it, removes its container and network, and forgets it. Its kept logs and metrics stay for their period. |
+| `POST /v1/services/:name/call` | Calls a running service for SHADE (below): `{ method, path, port?, headers?, body?, timeoutMs? }`, answered with `{ status, headers, body }`. |
+| `POST /v1/services/:name/personal-data/find`, `…/erase` | Asks a service that keeps personal data what it keeps about one person, or to erase it: `{ email }` or `{ userIds }` (below). |
 
 ## How a service runs
 
@@ -106,9 +111,37 @@ follows the rules of SHADE's `kernel/outbound.ts`:
 - a redirect to another host is a new `CONNECT`, checked like the first.
 Each decision goes in the service's log.
 
+**Calls from SHADE.** SHADE never calls a service by its address: it asks the host (`POST /v1/services/:name/call`),
+for plugins and for its own code alike. The host forwards the call only to a running service, on a port its
+declaration lists (its first by default), at the address its container has on its own network, as Docker gives it:
+never anywhere else.
+- `method` is `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`; `path` is a path on the service (`/predict?x=1`):
+  never a scheme or a host, `.` or `..`, a backslash or a fragment, and never under `/.well-known/shade/`, which is the
+  host's own, however it is spelled.
+- `headers` only from `accept`, `accept-language`, `content-type`, `if-match`, `if-modified-since` and `if-none-match`;
+  `body` as base64, at most 1 MB.
+- `timeoutMs` 10 seconds by default, 60 at most. A redirect is answered as it is, never followed. The answer is at most
+  5 MB, `body` as base64, with only its `cache-control`, `content-language`, `content-type`, `etag`, `last-modified`
+  and `location` headers.
+- A service that is not running is 409; one that cannot be reached or answers too much is 502; one too slow is 504.
+- Each call goes in the service's log: its method, its path without the query, the status and the time it took.
+
+**Personal data.** A service that declares `personalData` answers two fixed paths on its first port, which the host
+calls for SHADE when an admin finds or erases what is kept about a person, or a user downloads their own data
+(SHADE's decision 0018). The person is `{ "email": "…" }` for a service that keeps data by address (`kept: person`),
+or `{ "userIds": ["…"] }`, the ids of that person's user accounts, for one that keeps it by account (`kept: user`):
+- `POST /.well-known/shade/personal-data/find` answers `{ "records": [...] }`: everything it keeps about them, as
+  SHADE shows and exports it (at most 10,000 records);
+- `POST /.well-known/shade/personal-data/erase` deletes it and answers `{ "deleted": <count> }`.
+Anything else is refused as 502. A service that keeps nothing personal keeps nothing that must survive a restart: its
+root is read-only and its `/tmp` goes with its container.
+
 **Logs and metrics.** Every half minute the host copies each service's new log lines and a `docker stats` sample into
 day files under the data folder (`logs/<service>/`, `metrics/<service>/`). Days older than `SHADE_HOST_KEEP_DAYS` are
 removed.
+
+On a machine without Docker's bridge networks in reach (Docker Desktop on macOS or Windows), the host reaches a
+service's address only when it runs in a container itself, with `SHADE_HOST_CONTAINER` set.
 
 `pnpm typecheck`, `pnpm test` and `pnpm build` check it; the tests use a fake Docker. With Docker on the machine,
 `SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service. CI also builds the image and scans it with Trivy.
