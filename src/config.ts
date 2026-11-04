@@ -10,7 +10,17 @@ const Env = z.object({
   /** Where the host listens. */
   SHADE_HOST_PORT: z.coerce.number().int().min(1).max(65_535).default(8090),
   /** The SHADE instance this host serves, for the services' tokens and calls (later steps). */
-  SHADE_API_URL: z.url().optional()
+  SHADE_API_URL: z.url().optional(),
+  /** The folder where the host keeps its state (and, from step H4, logs and metrics). */
+  SHADE_HOST_DATA: z.string().min(1).default('./data'),
+  /** `on`: untrusted services run under gVisor (`runsc`) and never start without it. `off`: for development only. */
+  SHADE_HOST_GVISOR: z.enum(['on', 'off']).default('on'),
+  /** `auto`: a disk limit on the container's layer where Docker's storage driver allows one. */
+  SHADE_HOST_STORAGE_LIMIT: z.enum(['auto', 'on', 'off']).default('auto'),
+  /** Restarts in a row before a service is marked failed. */
+  SHADE_HOST_MAX_RESTARTS: z.coerce.number().int().min(0).max(1000).default(10),
+  /** The `docker` command the host runs. */
+  SHADE_HOST_DOCKER: z.string().min(1).default('docker')
 })
 export type HostConfig = z.infer<typeof Env>
 
