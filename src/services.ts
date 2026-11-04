@@ -16,6 +16,10 @@ import type { Finding, ServiceRecord, Store } from './store.js'
  * many restarts in a row it is marked failed.
  * Its only way out is the host's egress proxy (step H4, egress.ts): the host joins the service's network as
  * `shade-egress`, and the service gets HTTPS_PROXY with its name and a token of its own.
+ * It reaches its SHADE instance's API (step H6) with `SHADE_API_URL` and `SHADE_TOKEN`: the token SHADE issues on every
+ * start (`start(name, token)`), kept in the host's state so a restart keeps using it. Secrets never go on a `docker`
+ * command line: the container gets `--env NAME` without a value, and the value is in the `docker` command's own
+ * environment, so neither the process list nor the host's logs show it.
  */
 
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */
@@ -52,6 +56,8 @@ export interface ManagerOptions {
   storageLimit: 'auto' | 'on' | 'off'
   /** Restarts in a row before a service is marked failed. */
   maxRestarts: number
+  /** The SHADE instance's API as the services reach it (`SHADE_API_URL`), given to each service. */
+  apiUrl: string
   /** The egress proxy's port. */
   egressPort?: number
   /** The host's own container, joined to each service's network for the egress. Unset: the network's gateway. */
@@ -104,7 +110,7 @@ export function serviceView(record: ServiceRecord, gvisor: 'on' | 'off') {
  * The arguments of `docker run` for a service: confined as decision 0024 point 6 says. Exported for the tests, which
  * check every flag.
  */
-export function runArgs(declaration: ServiceDeclaration, options: { gvisor: boolean, storageLimit: boolean, env?: Record<string, string>, network?: string }): string[] {
+export function runArgs(declaration: ServiceDeclaration, options: { gvisor: boolean, storageLimit: boolean, env?: readonly string[], network?: string }): string[] {
   const { name, limits } = declaration
   const args = [
     'run', '--detach',
@@ -127,7 +133,8 @@ export function runArgs(declaration: ServiceDeclaration, options: { gvisor: bool
   ]
   if (options.storageLimit) args.push('--storage-opt', `size=${limits.diskMb}m`)
   if (options.gvisor) args.push('--runtime', 'runsc')
-  for (const [key, value] of Object.entries(options.env ?? {})) args.push('--env', `${key}=${value}`)
+  // Names only: Docker takes each value from the `docker` command's environment, never from its arguments.
+  for (const key of options.env ?? []) args.push('--env', key)
   args.push(declaration.image)
   assertConfined(args)
   return args
@@ -279,12 +286,12 @@ export class ServiceManager {
   }
 
   /** Starts a service: the answer comes at once, the pull, scan and run go on (follow them with `view`). */
-  async start(name: string) {
+  async start(name: string, shadeToken: string) {
     const record = this.recordOf(name)
     if (['pulling', 'scanning', 'running', 'restarting'].includes(record.status)) throw new HostError('CONFLICT', `${name} is already ${record.status}`)
     const live = this.liveOf(name)
     const generation = ++live.generation
-    await this.update(record, { desired: 'running', status: 'pulling', error: undefined, findings: undefined, restarts: 0, lastExitCode: undefined })
+    await this.update(record, { desired: 'running', status: 'pulling', error: undefined, findings: undefined, restarts: 0, lastExitCode: undefined, shadeToken })
     live.work = this.launch(record, generation).catch(error => this.fail(record, generation, `The start stopped: ${(error as Error).message}`))
     return serviceView(record, this.options.gvisor)
   }
@@ -467,12 +474,17 @@ export class ServiceManager {
     const proxy = await this.egressAddress(name)
     if (!proxy.ok) return this.fail(record, generation, proxy.error)
     record.egressToken ??= randomBytes(24).toString('hex')
-    const env = proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort ?? 3128}`) : {}
+    if (!record.shadeToken) return this.fail(record, generation, 'It has no token for SHADE: start it from the Services screen in SHADE')
+    const env: Record<string, string> = {
+      SHADE_API_URL: this.options.apiUrl.replace(/\/+$/, ''),
+      SHADE_TOKEN: record.shadeToken,
+      ...(proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort ?? 3128}`) : {})
+    }
     // What the old container wrote is kept before it goes.
     await this.options.recorder?.collect(name).catch(() => {})
     await this.runtime.docker(['rm', '--force', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     if (this.stale(name, generation)) return
-    const run = await this.runtime.docker(runArgs(record.declaration, { gvisor, storageLimit: await this.storageLimit(), env }), { timeoutMs: COMMAND_TIMEOUT_MS })
+    const run = await this.runtime.docker(runArgs(record.declaration, { gvisor, storageLimit: await this.storageLimit(), env: Object.keys(env) }), { timeoutMs: COMMAND_TIMEOUT_MS, env })
     if (this.stale(name, generation)) {
       // A stop came while it started: it does not run.
       await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })

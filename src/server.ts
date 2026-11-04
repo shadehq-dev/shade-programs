@@ -24,12 +24,14 @@ const services = new ServiceManager({
   gvisor: config.SHADE_HOST_GVISOR,
   storageLimit: config.SHADE_HOST_STORAGE_LIMIT,
   maxRestarts: config.SHADE_HOST_MAX_RESTARTS,
+  apiUrl: config.SHADE_API_URL,
   egressPort: config.SHADE_HOST_EGRESS_PORT,
   hostContainer: config.SHADE_HOST_CONTAINER,
   recorder
 })
 const egress = new EgressProxy({
   grantOf: name => services.egressGrant(name),
+  apiOrigin: config.SHADE_API_URL,
   onDecision: (name, line) => {
     if (name && store.services.has(name)) void recorder.note(name, line).catch(() => {})
     else console.warn(`[shade-host] ${line}`)

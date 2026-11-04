@@ -13,7 +13,7 @@ with another's. SHADE never needs it: an instance without a host runs as before.
 | H3 | Running services: the image scanned, limits, a network each, gVisor for untrusted ones | built |
 | H4 | Oversight: outgoing calls through an egress proxy, logs and metrics | built |
 | H5 | SHADE calling a service; personal data found, exported and erased | built |
-| H6 | A rehearsal beside a test instance, and the first release | to do |
+| H6 | A rehearsal beside a test instance, and the first release | rehearsal prepared (a service's token and SHADE's address given to it, the example service); release to do |
 
 ## A service's declaration
 
@@ -41,7 +41,7 @@ erases that data through it (below).
 
 ```sh
 pnpm install
-SHADE_HOST_TOKEN=<at least 32 characters> pnpm dev
+SHADE_HOST_TOKEN=<at least 32 characters> SHADE_API_URL=http://localhost:3000 pnpm dev
 ```
 
 The host drives Docker with the `docker` command, as Coolify does. It is the one component that holds the Docker
@@ -49,14 +49,17 @@ socket; no service ever gets it. Its image carries the `docker` command; give th
 socket's group:
 
 ```sh
-docker run -d --name shade-host   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)"   -v shade-host-data:/data -e SHADE_HOST_TOKEN=… -e SHADE_HOST_CONTAINER=shade-host   ghcr.io/shadehq-dev/shade-host
+docker run -d --name shade-host \
+  -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
+  -v shade-host-data:/data -e SHADE_HOST_TOKEN=… -e SHADE_API_URL=http://shade-api:3000 -e SHADE_HOST_CONTAINER=shade-host \
+  ghcr.io/shadehq-dev/shade-host
 ```
 
 | Setting | Meaning |
 | --- | --- |
 | `SHADE_HOST_TOKEN` | The token its SHADE instance sends (`Authorization: Bearer …`), at least 32 characters. Required. |
 | `SHADE_HOST_PORT` | Where it listens; 8090 by default. |
-| `SHADE_API_URL` | The SHADE instance it serves (not read yet). |
+| `SHADE_API_URL` | The SHADE instance it serves, as its services reach it: an http or https address, on Coolify usually the instance's internal one (`http://<api container>:3000`). Required. Each service gets it as `SHADE_API_URL`, and its origin is the one place the egress proxy lets a service reach even when it is private or plain http. |
 | `SHADE_HOST_DATA` | The folder for its state (`state.json`); `./data` by default, `/data` in the image. |
 | `SHADE_HOST_GVISOR` | `on` (default): untrusted services run under gVisor (`runsc`), and never start where Docker lacks it. `off`: in plain containers, for development only. |
 | `SHADE_HOST_STORAGE_LIMIT` | `auto` (default): a disk limit on the container's layer where the storage driver allows one (btrfs, zfs, devicemapper, overlay2 on xfs). `on` or `off` to choose. |
@@ -75,7 +78,7 @@ Every `/v1` route needs the token. `GET /health` needs none.
 | `POST /v1/services/check` | Checks a declaration: its normal form, or each problem in a line. Nothing runs. |
 | `POST /v1/services` | Registers an approved declaration: `{ declaration, trusted }`. SHADE sends it once an admin approved it. |
 | `GET /v1/services`, `GET /v1/services/:name` | The services and their status: `pulling`, `scanning`, `running`, `restarting`, `failed` or `stopped`, with the error and the scan's findings when it failed. |
-| `POST /v1/services/:name/start` | Starts it (202): the rest goes on while SHADE follows the status. |
+| `POST /v1/services/:name/start` | Starts it (202) with `{ "token": "…" }`, the service's token on SHADE's API, which SHADE issues fresh on every start: the rest goes on while SHADE follows the status. Without a token it is 422. |
 | `POST /v1/services/:name/stop` | Stops it. Its container stays, so its logs can still be read. |
 | `GET /v1/services/:name/logs?lines=N&since=…` | The last lines kept (200 by default, at most 5000): its output and the host's own lines about it (starts, failures, egress decisions). |
 | `GET /v1/services/:name/metrics?since=…` | Its `docker stats` samples from that time on (the last day by default): CPU, memory, processes, network and disk traffic. |
@@ -92,7 +95,13 @@ Every `/v1` route needs the token. `GET /health` needs none.
    CPU, memory and process limits, and a network of its own (`shade-svc-<name>`, internal: no way out). Never
    privileged, never a mount, never a published port. Everything carries the label `shade-host.service=<name>`.
 4. An untrusted service (`trusted: false`) runs under gVisor (`--runtime runsc`).
-5. When it stops on its own it starts again after 1 s, doubling to 5 min, with jitter. After too many restarts in a
+5. It gets these variables: `SHADE_API_URL` (the host's, without a trailing slash), `SHADE_TOKEN` (its token on
+   SHADE's API, from its last start) and `HTTPS_PROXY`, `HTTP_PROXY` (and lowercase) with its name and egress token.
+   They hold secrets, so they never go on a command line: the container gets `--env NAME` without a value, and the
+   value is in the `docker` command's own environment. The host keeps the token in its state (`state.json`, mode
+   0600, in a folder of mode 0700), so a restart of the service or of the host keeps using it; it never logs it and
+   no route answers it.
+6. When it stops on its own it starts again after 1 s, doubling to 5 min, with jitter. After too many restarts in a
    row it is marked failed. A run longer than 5 minutes counts as steady and the count starts again.
 
 When the host restarts, it follows what still runs and starts again what should run.
@@ -108,8 +117,13 @@ follows the rules of SHADE's `kernel/outbound.ts`:
   `src/networks.ts`): no private, loopback, link-local (cloud metadata), carrier-grade NAT, unique-local, multicast or
   reserved address, in IPv4 or IPv6;
 - the tunnel goes to the address that was checked, so DNS rebinding cannot swap it. TLS stays end to end;
-- a redirect to another host is a new `CONNECT`, checked like the first.
-Each decision goes in the service's log.
+- a redirect to another host is a new `CONNECT`, checked like the first;
+- one exception: the service's own SHADE instance, the origin of the host's `SHADE_API_URL`. A `CONNECT` to exactly
+  its host and port is allowed even when its address is private and its port is not 443, and when that origin is
+  plain http, a plain HTTP request to exactly that origin (`GET http://shade-api:3000/api/v1/… HTTP/1.1`, as clients
+  send through `HTTP_PROXY`) is forwarded, without the proxy's headers, never following a redirect. The service still
+  needs its own proxy token, and what it may do there is what its `SHADE_TOKEN` may. Nothing else is loosened.
+Each decision goes in the service's log, with the method, the origin and the path, never the query.
 
 **Calls from SHADE.** SHADE never calls a service by its address: it asks the host (`POST /v1/services/:name/call`),
 for plugins and for its own code alike. The host forwards the call only to a running service, on a port its
@@ -140,11 +154,27 @@ root is read-only and its `/tmp` goes with its container.
 day files under the data folder (`logs/<service>/`, `metrics/<service>/`). Days older than `SHADE_HOST_KEEP_DAYS` are
 removed.
 
+**The host's own API on the services' networks.** With `SHADE_HOST_CONTAINER`, the host's container joins each
+service's network (as `shade-egress`), so a service can reach the host's API port as well as its egress port. Every
+`/v1` route still needs `SHADE_HOST_TOKEN`, which no service gets, so a service can call `/health` there and nothing
+else.
+
 On a machine without Docker's bridge networks in reach (Docker Desktop on macOS or Windows), the host reaches a
 service's address only when it runs in a container itself, with `SHADE_HOST_CONTAINER` set.
 
+## An example service
+
+`examples/echo-service/` is a small service for trying the host out, on Node's standard library only: its
+`service.json`, a `Dockerfile` on a pinned base, and `server.js`. It answers calls (`/echo`), reads SHADE's content API
+with the token the host gives it (`/shade`), makes an outgoing call through the egress proxy (`/outbound`), and keeps
+notes about people in memory that SHADE finds and erases through the personal data convention. Its README says how to
+build, push and pin it.
+
+## Checks
+
 `pnpm typecheck`, `pnpm test` and `pnpm build` check it; the tests use a fake Docker. With Docker on the machine,
-`SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service. CI also builds the image and scans it with Trivy.
+`SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service, and with `SHADE_HOST_ECHO_IMAGE=<registry>/echo@sha256:…`
+the example service too. CI also builds the host's image and the example's and scans them with Trivy.
 
 ## Licence
 

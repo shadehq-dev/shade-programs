@@ -8,6 +8,7 @@ import type { CommandResult, ContainerRuntime } from './runtime.js'
 import { ServiceManager, TRIVY_IMAGE } from './services.js'
 import { Store } from './store.js'
 
+const SHADE_TOKEN = `shd_${'s'.repeat(40)}`
 const image = `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`
 const declaration = ServiceDeclaration.parse({
   name: 'price-model',
@@ -167,7 +168,7 @@ describe('the calls API', () => {
     }
     const store = new Store('')
     store.save = () => Promise.resolve()
-    const manager = new ServiceManager({ runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3 })
+    const manager = new ServiceManager({ runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000' })
     const { fetchImpl, asked } = fakeFetch(url => new Response(url.pathname.startsWith('/.well-known') ? '{"records":[{"quote":1}]}' : 'pong'))
     const app = createApp({ SHADE_HOST_TOKEN: token }, manager, undefined, { fetchImpl })
     const send = (path: string, method = 'GET', body?: unknown, auth = headers) => app.request(path, { method, headers: auth, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -178,7 +179,7 @@ describe('the calls API', () => {
     const { manager, send, asked, commands } = setup()
     await manager.register(declaration, true)
     expect((await send('/v1/services/price-model/call', 'POST', { method: 'GET', path: '/ping' })).status).toBe(409)
-    await manager.start('price-model')
+    await manager.start('price-model', SHADE_TOKEN)
     await new Promise(resolve => setImmediate(resolve))
     expect(manager.view('price-model').status).toBe('running')
 

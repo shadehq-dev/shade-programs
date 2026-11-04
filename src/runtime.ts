@@ -19,6 +19,11 @@ export interface RunOptions {
   timeoutMs?: number
   /** Another `docker` command whose output is this one's input (`docker save … | docker run -i …`). */
   inputFrom?: string[]
+  /**
+   * Variables for the `docker` command's own environment, over the host's: the values of a container's `--env NAME`
+   * (secrets never go in the arguments, which the process list shows).
+   */
+  env?: Readonly<Record<string, string>>
 }
 
 /** The one way the host reaches Docker. */
@@ -46,7 +51,7 @@ export function dockerCli(binary = 'docker'): ContainerRuntime {
   return {
     docker(args, options = {}) {
       return new Promise((resolve) => {
-        const child = spawn(binary, args, { stdio: [options.inputFrom ? 'pipe' : 'ignore', 'pipe', 'pipe'], shell: false, windowsHide: true })
+        const child = spawn(binary, args, { stdio: [options.inputFrom ? 'pipe' : 'ignore', 'pipe', 'pipe'], shell: false, windowsHide: true, ...(options.env ? { env: { ...process.env, ...options.env } } : {}) })
         const feeder = options.inputFrom ? spawn(binary, options.inputFrom, { stdio: ['ignore', 'pipe', 'pipe'], shell: false, windowsHide: true }) : undefined
         const stdout = collect(child.stdout)
         const stderr = collect(child.stderr)
