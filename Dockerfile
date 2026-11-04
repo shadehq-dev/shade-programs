@@ -15,6 +15,14 @@ FROM docker:29.9.3-cli@sha256:4d742ab934c2149b628bf26369ac3ec51cb91e2e28fe6722a0
 FROM node:22-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392 AS runtime
 ENV NODE_ENV=production
 ENV SHADE_HOST_DATA=/data
+# The base's own packages get Debian's security fixes released since the digest above (Trivy fails the image on
+# fixable ones), as in SHADE's image. npm, corepack and yarn come with the Node image but nothing runs them here (the
+# build stage installed every package), so they go, with the advisories of the packages they bundle.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 RUN mkdir /data && chown node:node /data
