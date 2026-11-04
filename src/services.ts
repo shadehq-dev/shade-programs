@@ -136,19 +136,31 @@ export function proxyEnv(name: string, token: string, address: string): Record<s
   return { HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url }
 }
 
-/** Flags no service ever gets: a last check on the arguments, whatever built them. */
-const FORBIDDEN = [/^--privileged/, /^--cap-add/, /^--pid(=|$)/, /^--ipc(=|$)/, /^--uts(=|$)/, /^--userns(=|$)/, /^--cgroupns(=|$)/, /^--device/, /^--volume/, /^-v$/, /^--mount/, /^--publish/, /^-p$/, /^-P$/, /^--network=/, /^--net(=|$)/]
+/** Flags no service ever gets, in any spelling: a last check on the arguments, whatever built them. */
+const FORBIDDEN = new Set(['--privileged', '--cap-add', '--pid', '--ipc', '--uts', '--userns', '--cgroupns', '--cgroup-parent', '--device', '--device-cgroup-rule', '--gpus', '--volume', '-v', '--volumes-from', '--mount', '--publish', '-p', '--publish-all', '-P', '--net', '--network-alias', '--link', '--add-host', '--sysctl', '--oom-kill-disable', '--security-opt=', '--runtime='])
 
+/**
+ * Refuses arguments that would loosen a service's confinement. Every flag before the image is read in both spellings,
+ * `--flag value` and `--flag=value`, and a short flag with its value attached (`-v/host:/x`) counts as that flag.
+ */
 export function assertConfined(args: string[]): void {
-  args.forEach((arg, index) => {
-    const value = args[index + 1] ?? ''
-    if (arg.startsWith('-') && FORBIDDEN.some(pattern => pattern.test(arg))) throw new Error(`A service never runs with ${arg}`)
+  const image = args.findIndex((arg, index) => index > 0 && !arg.startsWith('-') && !args[index - 1]!.startsWith('-'))
+  const flags = image === -1 ? args : args.slice(0, image)
+  let network: string | undefined
+  flags.forEach((arg, index) => {
     if (arg.includes('docker.sock')) throw new Error('A service never gets the Docker socket')
-    if (arg === '--security-opt' && value !== 'no-new-privileges') throw new Error(`A service never runs with --security-opt ${value}`)
-    if (arg === '--runtime' && value !== 'runsc') throw new Error(`A service never runs with --runtime ${value}`)
-    if (arg === '--network' && !value.startsWith('shade-svc-')) throw new Error('A service runs on its own network only')
+    if (!arg.startsWith('-')) return
+    const [flag, attached] = arg.startsWith('--') ? arg.split(/=(.*)/s) as [string, string | undefined] : [arg.slice(0, 2), arg.length > 2 ? arg.slice(2) : undefined]
+    const value = attached ?? flags[index + 1] ?? ''
+    if (FORBIDDEN.has(flag) || (attached !== undefined && FORBIDDEN.has(`${flag}=`))) throw new Error(`A service never runs with ${flag}`)
+    if (flag === '--security-opt' && value !== 'no-new-privileges') throw new Error(`A service never runs with --security-opt ${value}`)
+    if (flag === '--runtime' && value !== 'runsc') throw new Error(`A service never runs with --runtime ${value}`)
+    if (flag === '--network') {
+      if (network !== undefined || !value.startsWith('shade-svc-')) throw new Error('A service runs on its own network only')
+      network = value
+    }
   })
-  if (!args.includes('--network')) throw new Error('A service runs on its own network only')
+  if (network === undefined) throw new Error('A service runs on its own network only')
 }
 
 /** The findings of Trivy's JSON report. */
