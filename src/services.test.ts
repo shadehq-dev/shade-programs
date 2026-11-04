@@ -44,7 +44,8 @@ function fakeDocker(handlers: Record<string, Handler> = {}) {
       switch (kind) {
         case 'info': return ok(JSON.stringify({ Runtimes: { runc: {}, runsc: {} }, Driver: 'overlay2', DriverStatus: [['Backing Filesystem', 'extfs']] }))
         case 'image inspect': return ok(`${JSON.stringify([image])}\n`)
-        case 'network inspect': return failed('Error: No such network')
+        // The network is new; once made, its gateway is where the service reaches the egress.
+        case 'network inspect': return args.includes('{{.Internal}}') ? failed('Error: No such network') : ok('172.30.0.1\n')
         case 'inspect': return failed('Error: No such object')
         case 'wait': return new Promise(resolve => waiting.push(code => resolve(ok(`${code}\n`))))
         default: return ok()
@@ -86,12 +87,13 @@ function setup(handlers: Record<string, Handler> = {}, options: Partial<ManagerO
 
 describe('starting a service', () => {
   it('pulls the pinned image, checks its digest, scans it, then runs it confined on its own network', async () => {
-    const { docker, manager } = setup()
+    const { docker, manager, store } = setup()
     await manager.register(declaration, true)
+    const token = store.services.get('price-model')!.egressToken!
     expect((await manager.start('price-model')).status).toBe('pulling')
     await flush()
     expect(manager.view('price-model')).toMatchObject({ status: 'running', trusted: true, isolation: 'container', restarts: 0 })
-    expect(docker.kinds()).toEqual(['pull', 'image inspect', 'scan', 'network inspect', 'network create', 'rm', 'info', 'run', 'wait'])
+    expect(docker.kinds()).toEqual(['pull', 'image inspect', 'scan', 'network inspect', 'network create', 'network inspect', 'rm', 'info', 'run', 'wait'])
     expect(docker.call('pull')!.args).toEqual(['pull', image])
     expect(docker.call('network create')!.args).toEqual(['network', 'create', '--internal', '--label', 'shade-host.service=price-model', 'shade-svc-price-model'])
 
@@ -114,8 +116,30 @@ describe('starting a service', () => {
       '--pids-limit', '128',
       '--log-driver', 'local', '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3',
       '--restart', 'no',
+      ...['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'].flatMap(key => ['--env', `${key}=http://price-model:${token}@172.30.0.1:3128`]),
       image
     ])
+  })
+
+  it('joins the host\'s own container to the service\'s network as the egress, when it runs in one', async () => {
+    const { docker, manager } = setup({ 'network connect': () => failed('Error response from daemon: endpoint with name shade-host already exists in network shade-svc-price-model') }, { hostContainer: 'shade-host', egressPort: 3200 })
+    await manager.register(declaration, true)
+    await manager.start('price-model')
+    await flush()
+    expect(manager.view('price-model').status).toBe('running')
+    expect(docker.call('network connect')!.args).toEqual(['network', 'connect', '--alias', 'shade-egress', 'shade-svc-price-model', 'shade-host'])
+    expect(docker.call('run')!.args).toContain(`HTTPS_PROXY=http://price-model:${manager.egressGrant('price-model')!.token}@shade-egress:3200`)
+    expect(manager.egressGrant('price-model')).toEqual({ token: expect.stringMatching(/^[a-f0-9]{48}$/), hosts: ['api.example.com'] })
+    expect(manager.view('price-model')).not.toHaveProperty('egressToken')
+  })
+
+  it('refuses a service that declares hosts when its network has no way to the egress', async () => {
+    const { manager } = setup({ 'network inspect': args => (args.includes('{{.Internal}}') ? ok('true\n') : ok('\n')) })
+    await manager.register(declaration, true)
+    await manager.start('price-model')
+    await flush()
+    expect(manager.view('price-model')).toMatchObject({ status: 'failed', error: expect.stringMatching(/no way to the egress proxy/) })
+    expect(manager.egressGrant('price-model')).toBeUndefined()
   })
 
   it('runs an untrusted service under gVisor, and refuses it when Docker has no runsc', async () => {

@@ -19,6 +19,12 @@ const Env = z.object({
   SHADE_HOST_STORAGE_LIMIT: z.enum(['auto', 'on', 'off']).default('auto'),
   /** Restarts in a row before a service is marked failed. */
   SHADE_HOST_MAX_RESTARTS: z.coerce.number().int().min(0).max(1000).default(10),
+  /** How many days of each service's logs and metrics are kept. */
+  SHADE_HOST_KEEP_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+  /** Where the egress proxy listens, on every network the host is on. */
+  SHADE_HOST_EGRESS_PORT: z.coerce.number().int().min(1).max(65_535).default(3128),
+  /** The host's own container (its name or id), joined to each service's network so the service reaches the egress. */
+  SHADE_HOST_CONTAINER: z.string().min(1).optional(),
   /** The `docker` command the host runs. */
   SHADE_HOST_DOCKER: z.string().min(1).default('docker')
 })

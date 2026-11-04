@@ -23,6 +23,6 @@ COPY --from=build /app/dist ./dist
 COPY package.json LICENSE ./
 USER node
 VOLUME /data
-EXPOSE 8090
+EXPOSE 8090 3128
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD node -e "fetch('http://127.0.0.1:' + (process.env.SHADE_HOST_PORT || 8090) + '/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["node", "dist/server.js"]

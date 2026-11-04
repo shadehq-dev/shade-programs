@@ -11,7 +11,7 @@ with another's. SHADE never needs it: an instance without a host runs as before.
 | H1 | The repository, its image and CI; the service declaration (`service.json`) and the host's API with its token | built |
 | H2 | SHADE's side: services in the admin, approved like plugins, a token per service | to do |
 | H3 | Running services: the image scanned, limits, a network each, gVisor for untrusted ones | built |
-| H4 | Oversight: outgoing calls through an egress proxy, logs and metrics | to do |
+| H4 | Oversight: outgoing calls through an egress proxy, logs and metrics | built |
 | H5 | SHADE calling a service; personal data found, exported and erased | to do |
 | H6 | A rehearsal beside a test instance, and the first release | to do |
 
@@ -47,7 +47,7 @@ socket; no service ever gets it. Its image carries the `docker` command; give th
 socket's group:
 
 ```sh
-docker run -d --name shade-host   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)"   -v shade-host-data:/data -e SHADE_HOST_TOKEN=… ghcr.io/shadehq-dev/shade-host
+docker run -d --name shade-host   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)"   -v shade-host-data:/data -e SHADE_HOST_TOKEN=… -e SHADE_HOST_CONTAINER=shade-host   ghcr.io/shadehq-dev/shade-host
 ```
 
 | Setting | Meaning |
@@ -59,6 +59,9 @@ docker run -d --name shade-host   -v /var/run/docker.sock:/var/run/docker.sock -
 | `SHADE_HOST_GVISOR` | `on` (default): untrusted services run under gVisor (`runsc`), and never start where Docker lacks it. `off`: in plain containers, for development only. |
 | `SHADE_HOST_STORAGE_LIMIT` | `auto` (default): a disk limit on the container's layer where the storage driver allows one (btrfs, zfs, devicemapper, overlay2 on xfs). `on` or `off` to choose. |
 | `SHADE_HOST_MAX_RESTARTS` | Restarts in a row before a service is marked failed; 10 by default. |
+| `SHADE_HOST_KEEP_DAYS` | How many days of each service's logs and metrics are kept; 14 by default. |
+| `SHADE_HOST_EGRESS_PORT` | Where the egress proxy listens; 3128 by default. |
+| `SHADE_HOST_CONTAINER` | The host's own container. The host joins each service's network with it, as `shade-egress`, so the service reaches the egress proxy. Unset (the host outside a container): the network's gateway, where Docker gives an internal network one. |
 | `SHADE_HOST_DOCKER` | The `docker` command to run; `docker` by default. |
 
 ## Its API
@@ -72,7 +75,8 @@ Every `/v1` route needs the token. `GET /health` needs none.
 | `GET /v1/services`, `GET /v1/services/:name` | The services and their status: `pulling`, `scanning`, `running`, `restarting`, `failed` or `stopped`, with the error and the scan's findings when it failed. |
 | `POST /v1/services/:name/start` | Starts it (202): the rest goes on while SHADE follows the status. |
 | `POST /v1/services/:name/stop` | Stops it. Its container stays, so its logs can still be read. |
-| `GET /v1/services/:name/logs?lines=N` | The last lines it wrote (200 by default, at most 5000). |
+| `GET /v1/services/:name/logs?lines=N&since=…` | The last lines kept (200 by default, at most 5000): its output and the host's own lines about it (starts, failures, egress decisions). |
+| `GET /v1/services/:name/metrics?since=…` | Its `docker stats` samples from that time on (the last day by default): CPU, memory, processes, network and disk traffic. |
 
 ## How a service runs
 
@@ -87,6 +91,24 @@ Every `/v1` route needs the token. `GET /health` needs none.
    row it is marked failed. A run longer than 5 minutes counts as steady and the count starts again.
 
 When the host restarts, it follows what still runs and starts again what should run.
+
+## Oversight
+
+**Outgoing calls.** A service's network is internal, so its only way out is the host's egress proxy. The service
+gets `HTTPS_PROXY` (and `HTTP_PROXY`) with its name and a token of its own; most HTTP clients read it. The proxy
+follows the rules of SHADE's `kernel/outbound.ts`:
+- only the hosts in the declaration's `capabilities.network.hosts`, over port 443, through `CONNECT`; plain HTTP, other
+  ports and addresses are refused;
+- the name is resolved once, and every address it gives must be public (SHADE's `internal-networks.ts`, ported to
+  `src/networks.ts`): no private, loopback, link-local (cloud metadata), carrier-grade NAT, unique-local, multicast or
+  reserved address, in IPv4 or IPv6;
+- the tunnel goes to the address that was checked, so DNS rebinding cannot swap it. TLS stays end to end;
+- a redirect to another host is a new `CONNECT`, checked like the first.
+Each decision goes in the service's log.
+
+**Logs and metrics.** Every half minute the host copies each service's new log lines and a `docker stats` sample into
+day files under the data folder (`logs/<service>/`, `metrics/<service>/`). Days older than `SHADE_HOST_KEEP_DAYS` are
+removed.
 
 `pnpm typecheck`, `pnpm test` and `pnpm build` check it; the tests use a fake Docker. With Docker on the machine,
 `SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service. CI also builds the image and scans it with Trivy.
