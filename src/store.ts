@@ -40,6 +40,8 @@ export const ServiceRecord = z.object({
   startedAt: z.string().optional(),
   /** The service's own token on the egress proxy (step H4). */
   egressToken: z.string().optional(),
+  /** Its token on SHADE's API (step H6), from its last start: never logged, never answered by the API. */
+  shadeToken: z.string().optional(),
   lastExitCode: z.number().int().optional()
 })
 export type ServiceRecord = z.infer<typeof ServiceRecord>
@@ -56,7 +58,8 @@ export class Store {
 
   /** The state kept in `dir`, or an empty one. A file that cannot be read stops the host rather than losing it. */
   static async open(dir: string): Promise<Store> {
-    await mkdir(dir, { recursive: true })
+    // Only the host's own user reads its state: it holds the services' tokens.
+    await mkdir(dir, { recursive: true, mode: 0o700 })
     const store = new Store(dir)
     let text: string
     try {

@@ -13,7 +13,8 @@ import { HostError, type ServiceManager } from './services.js'
  * - `POST /v1/services/check`: a `service.json` checked, its normalised form or each problem in a line; nothing runs.
  * - `POST /v1/services`: an approved declaration registered, `{ declaration, trusted }` (step H3).
  * - `GET /v1/services`, `GET /v1/services/:name`: their status (pulling, scanning, running, restarting, failed, stopped).
- * - `POST /v1/services/:name/start`, `/stop`: a start answers at once (202); follow it with the status.
+ * - `POST /v1/services/:name/start` with `{ token }`, its token on SHADE's API (step H6), and `/stop`: a start answers
+ *   at once (202); follow it with the status. The token is kept, never answered or logged.
  * - `GET /v1/services/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_HOST_KEEP_DAYS (step H4).
  * - `GET /v1/services/:name/metrics?since=…`: its `docker stats` samples, kept as long (step H4).
  * - `DELETE /v1/services/:name`: a revoked service taken off the host (step H5).
@@ -36,6 +37,9 @@ function sinceOf(value: string | undefined, fallback: string | undefined): strin
 }
 
 const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
+
+/** A start: the service's token on SHADE's API, fresh from SHADE (step H6), given to the container as SHADE_TOKEN. */
+const Start = z.strictObject({ token: z.string().min(20).max(512).regex(/^[!-~]+$/, 'A token is printable characters without spaces') })
 
 const STATUS = { NOT_FOUND: 404, CONFLICT: 409, VALIDATION: 422, BAD_GATEWAY: 502, TIMEOUT: 504 } as const
 
@@ -101,8 +105,10 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
     })
 
     app.post('/v1/services/:name/start', async (c) => {
+      const body = Start.safeParse(await c.req.json().catch(() => undefined))
+      if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { token }: the token of the service on the API of SHADE', problems: problemsOf(body.error) } }, 422)
       try {
-        return c.json({ service: await services.start(c.req.param('name')) }, 202)
+        return c.json({ service: await services.start(c.req.param('name'), body.data.token) }, 202)
       } catch (error) {
         return refused(c, error)
       }

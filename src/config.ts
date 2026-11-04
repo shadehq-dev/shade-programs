@@ -9,8 +9,11 @@ const Env = z.object({
   SHADE_HOST_TOKEN: z.string().min(32, 'SHADE_HOST_TOKEN must be at least 32 characters'),
   /** Where the host listens. */
   SHADE_HOST_PORT: z.coerce.number().int().min(1).max(65_535).default(8090),
-  /** The SHADE instance this host serves, for the services' tokens and calls (later steps). */
-  SHADE_API_URL: z.url().optional(),
+  /**
+   * The SHADE instance this host serves, as its services reach it (on Coolify usually an internal http address): each
+   * service gets it as SHADE_API_URL, and the egress proxy lets them reach this one origin, private or plain http.
+   */
+  SHADE_API_URL: z.url({ protocol: /^https?$/, error: 'SHADE_API_URL must be the http or https address of the API of the SHADE instance, as the services reach it' }),
   /** The folder where the host keeps its state (and, from step H4, logs and metrics). */
   SHADE_HOST_DATA: z.string().min(1).default('./data'),
   /** `on`: untrusted services run under gVisor (`runsc`) and never start without it. `off`: for development only. */

@@ -1,0 +1,12 @@
+{
+  "name": "echo",
+  "description": "A test service: answers calls, reads SHADE's content API, calls example.com and keeps notes about people",
+  "image": "registry.example.org/acme/echo@sha256:<digest>",
+  "limits": { "cpus": 0.25, "memoryMb": 128, "diskMb": 16, "pids": 32 },
+  "ports": [8080],
+  "capabilities": {
+    "network": { "hosts": ["example.com"] },
+    "uses": ["content.read"],
+    "personalData": { "purpose": "Notes about people, sent to the echo service in a test", "kept": "person" }
+  }
+}
