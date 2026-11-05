@@ -89,7 +89,7 @@ Every `/v1` route needs the token. `GET /health` needs none.
 ## How a service runs
 
 1. The image is pulled by its digest, and the host checks Docker holds exactly that digest.
-2. Trivy scans it (`aquasec/trivy:0.65.0`, pinned by digest), run as a container that gets the image on its input,
+2. Trivy scans it (`aquasec/trivy:0.76.1`, pinned by digest), run as a container that gets the image on its input,
    never the Docker socket. A high or critical finding with a fix refuses the start, with the findings.
 3. It runs with every capability dropped, `no-new-privileges`, a read-only root with a `/tmp` of its disk limit, its
    CPU, memory and process limits, and a network of its own (`shade-svc-<name>`, internal: no way out). Never

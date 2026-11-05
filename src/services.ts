@@ -23,7 +23,7 @@ import type { Finding, ServiceRecord, Store } from './store.js'
  */
 
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */
-export const TRIVY_IMAGE = 'aquasec/trivy:0.65.0@sha256:a22415a38938a56c379387a8163fcb0ce38b10ace73e593475d3658d578b2436'
+export const TRIVY_IMAGE = 'aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
 /** Trivy's database, kept between scans. */
 export const TRIVY_CACHE_VOLUME = 'shade-host-trivy-cache'
 /** The host's name on each service's network, where the egress proxy listens. */
