@@ -1,11 +1,12 @@
-import { timingSafeEqual } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { forwardCall, personalData, PersonalDataSubject, ServiceCall } from './calls.js'
+import { sameText } from './constant-time.js'
 import { checkDeclaration } from './declaration.js'
 import type { HostConfig } from './config.js'
-import type { Recorder } from './oversight.js'
-import { HostError, type ServiceManager } from './services.js'
+import { DAY_MS, type Recorder } from './oversight.js'
+import { HostError } from './errors.js'
+import type { ServiceManager } from './services.js'
 
 /*
  * The host's API (decision 0024; plan step H1), reached only by its SHADE instance:
@@ -27,7 +28,6 @@ import { HostError, type ServiceManager } from './services.js'
 const MAX_LOG_LINES = 5000
 /** The most samples one answer gives: three days at one every half minute. */
 const MAX_SAMPLES = 8640
-const DAY_MS = 24 * 60 * 60_000
 
 /** A `since` query as an ISO time, `fallback` when there is none; undefined when it is not a time. */
 function sinceOf(value: string | undefined, fallback: string | undefined): string | undefined | false {
@@ -35,6 +35,9 @@ function sinceOf(value: string | undefined, fallback: string | undefined): strin
   const time = Date.parse(value)
   return Number.isNaN(time) ? false : new Date(time).toISOString()
 }
+
+/** The two operations of the personal data convention; the route's pattern lets nothing else through. */
+const Operation = z.enum(['find', 'erase'])
 
 const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
 
@@ -49,13 +52,6 @@ function refused(c: Context, error: unknown) {
   throw error
 }
 
-/** Whether `given` is the token, in constant time. */
-function sameToken(given: string, token: string): boolean {
-  const a = Buffer.from(given)
-  const b = Buffer.from(token)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 /** What a check refused, in a line per problem. */
 const problemsOf = (error: z.ZodError) => error.issues.map(issue => `${issue.path.join('.') || 'the request'}: ${issue.message}`)
 
@@ -67,7 +63,7 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
   app.use('/v1/*', async (c, next) => {
     const header = c.req.header('authorization') ?? ''
     const given = header.startsWith('Bearer ') ? header.slice(7) : ''
-    if (!given || !sameToken(given, config.SHADE_HOST_TOKEN)) return c.json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }, 401)
+    if (!given || !sameText(given, config.SHADE_HOST_TOKEN)) return c.json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }, 401)
     await next()
     return undefined
   })
@@ -144,7 +140,7 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
     const subject = PersonalDataSubject.safeParse(await c.req.json().catch(() => undefined))
     if (!subject.success) return c.json({ error: { code: 'VALIDATION', message: 'Name the person: { email } or { userIds }', problems: problemsOf(subject.error) } }, 422)
     try {
-      return c.json(await personalData(services, c.req.param('name'), c.req.param('operation') as 'find' | 'erase', subject.data, options))
+      return c.json(await personalData(services, c.req.param('name'), Operation.parse(c.req.param('operation')), subject.data, options))
     } catch (error) {
       return refused(c, error)
     }

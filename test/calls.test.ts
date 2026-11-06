@@ -5,12 +5,11 @@ import { createApp } from '../src/app.js'
 import { CALL_MAX_RESPONSE_BYTES, forwardCall, personalData, ServiceCall, type CallTarget } from '../src/calls.js'
 import { ServiceDeclaration } from '../src/declaration.js'
 import type { Recorder } from '../src/oversight.js'
-import type { CommandResult, ContainerRuntime } from '../src/runtime.js'
-import { ServiceManager, TRIVY_IMAGE } from '../src/services.js'
-import { Store } from '../src/store.js'
+import { ServiceManager } from '../src/services.js'
+import { fakeDocker, IMAGE as image, ok } from './testing/docker.js'
+import { MemoryStore } from './testing/store.js'
 
 const SHADE_TOKEN = `shd_${'s'.repeat(40)}`
-const image = `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`
 const declaration = ServiceDeclaration.parse({
   name: 'price-model',
   description: 'Predicts prices',
@@ -153,31 +152,22 @@ describe('the calls API', () => {
 
   /** A Docker that runs everything, with the container at 172.30.0.5 on its own network. */
   function setup() {
-    const commands: string[][] = []
-    const runtime: ContainerRuntime = {
-      async docker(args): Promise<CommandResult> {
-        commands.push(args)
-        const ok = (stdout = ''): CommandResult => ({ code: 0, stdout, stderr: '' })
-        if (args[0] === 'image') return ok(JSON.stringify([image]))
-        if (args[0] === 'network' && args[1] === 'inspect') return args.includes('{{.Internal}}') ? ok('true\n') : ok('172.30.0.1\n')
-        if (args[0] === 'info') return ok(JSON.stringify({ Runtimes: { runsc: {} }, Driver: 'overlay2' }))
-        if (args[0] === 'inspect') return ok(JSON.stringify({ 'shade-svc-price-model': { IPAddress: '172.30.0.5' }, 'bridge': { IPAddress: '10.0.0.9' } }))
-        if (args[0] === 'wait') return new Promise(() => {})
-        if (args[0] === 'run' && args.includes(TRIVY_IMAGE)) return ok()
-        return ok()
-      }
-    }
-    const store = new Store('')
-    store.save = () => Promise.resolve()
-    const manager = new ServiceManager({ runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000' })
+    const docker = fakeDocker({
+      'network inspect': args => (args.includes('{{.Internal}}') ? ok('true\n') : ok('172.30.0.1\n')),
+      'info': () => ok(JSON.stringify({ Runtimes: { runsc: {} }, Driver: 'overlay2' })),
+      'inspect': () => ok(JSON.stringify({ 'shade-svc-price-model': { IPAddress: '172.30.0.5' }, 'bridge': { IPAddress: '10.0.0.9' } })),
+      'wait': () => new Promise(() => {})
+    })
+    const store = new MemoryStore()
+    const manager = new ServiceManager({ runtime: docker.runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128 })
     const { fetchImpl, asked } = fakeFetch(url => new Response(url.pathname.startsWith('/.well-known') ? '{"records":[{"quote":1}]}' : 'pong'))
     const app = createApp({ SHADE_HOST_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
     const send = (path: string, method = 'GET', body?: unknown, auth = headers) => app.request(path, { method, headers: auth, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-    return { manager, send, asked, commands }
+    return { manager, send, asked, docker }
   }
 
   it('calls a running service with the token only, and takes a revoked one off the host', async () => {
-    const { manager, send, asked, commands } = setup()
+    const { manager, send, asked, docker } = setup()
     await manager.register(declaration, true)
     expect((await send('/v1/services/price-model/call', 'POST', { method: 'GET', path: '/ping' })).status).toBe(409)
     await manager.start('price-model', SHADE_TOKEN)
@@ -199,7 +189,7 @@ describe('the calls API', () => {
 
     expect((await send('/v1/services/price-model', 'DELETE', undefined, { authorization: '' } as typeof headers)).status).toBe(401)
     expect((await send('/v1/services/price-model', 'DELETE')).status).toBe(204)
-    expect(commands.slice(-2)).toEqual([['rm', '--force', 'shade-svc-price-model'], ['network', 'rm', 'shade-svc-price-model']])
+    expect(docker.calls.map(call => call.args).slice(-2)).toEqual([['rm', '--force', 'shade-svc-price-model'], ['network', 'rm', 'shade-svc-price-model']])
     expect((await send('/v1/services/price-model')).status).toBe(404)
     expect((await send('/v1/services/price-model', 'DELETE')).status).toBe(404)
   })

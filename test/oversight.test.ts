@@ -5,30 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { ServiceDeclaration } from '../src/declaration.js'
 import { bytesOf, parseStats, Recorder, timestampNs } from '../src/oversight.js'
-import type { CommandResult, ContainerRuntime } from '../src/runtime.js'
 import { ServiceManager } from '../src/services.js'
 import { Store } from '../src/store.js'
-
-const ok = (stdout = '', stderr = ''): CommandResult => ({ code: 0, stdout, stderr })
-
-/** A Docker whose `logs` and `stats` answer what the test sets. */
-function fakeDocker() {
-  const state = { stdout: '', stderr: '', stats: '' }
-  const calls: string[][] = []
-  const runtime: ContainerRuntime = {
-    async docker(args) {
-      calls.push(args)
-      if (args[0] === 'logs') return ok(state.stdout, state.stderr)
-      if (args[0] === 'stats') return ok(state.stats)
-      return ok()
-    }
-  }
-  return { runtime, state, calls }
-}
+import { recordingDocker } from './testing/docker.js'
 
 async function setup(now = '2026-11-04T10:00:00.000Z') {
   const dir = await mkdtemp(join(tmpdir(), 'shade-host-oversight-'))
-  const docker = fakeDocker()
+  const docker = recordingDocker()
   let clock = Date.parse(now)
   const recorder = new Recorder({ runtime: docker.runtime, dir, keepDays: 14, services: () => [{ name: 'price-model', running: true }], now: () => new Date(clock) })
   return { dir, docker, recorder, setNow: (iso: string) => (clock = Date.parse(iso)) }
@@ -40,14 +23,14 @@ describe('logs kept (decision 0024 point 7)', () => {
     docker.state.stdout = '2026-11-04T09:59:58.1Z ready\n2026-11-04T09:59:59.123456789Z serving\n'
     docker.state.stderr = '2026-11-04T09:59:58.5Z warning: slow\n'
     await recorder.collect('price-model')
-    expect(docker.calls.at(-1)).toEqual(['logs', '--timestamps', 'shade-svc-price-model'])
+    expect(docker.calls.at(-1)?.args).toEqual(['logs', '--timestamps', 'shade-svc-price-model'])
 
     // Docker answers from the cursor's second again: what was copied is skipped.
     docker.state.stdout = '2026-11-04T09:59:59.123456789Z serving\n2026-11-04T10:00:00.5Z request\n'
     docker.state.stderr = ''
     await recorder.note('price-model', 'egress allowed api.example.com:443 (93.184.216.34)')
     await recorder.collect('price-model')
-    expect(docker.calls.at(-1)).toEqual(['logs', '--timestamps', '--since', '2026-11-04T09:59:59.123456789Z', 'shade-svc-price-model'])
+    expect(docker.calls.at(-1)?.args).toEqual(['logs', '--timestamps', '--since', '2026-11-04T09:59:59.123456789Z', 'shade-svc-price-model'])
 
     expect(await recorder.logs('price-model', { lines: 10 })).toEqual([
       '2026-11-04T09:59:58.100Z stdout ready',
@@ -63,7 +46,7 @@ describe('logs kept (decision 0024 point 7)', () => {
     // A new recorder (the host restarted) goes on from the cursor kept on disk.
     const again = new Recorder({ runtime: docker.runtime, dir, keepDays: 14, services: () => [] })
     await again.collect('price-model')
-    expect(docker.calls.at(-1)).toEqual(['logs', '--timestamps', '--since', '2026-11-04T10:00:00.5Z', 'shade-svc-price-model'])
+    expect(docker.calls.at(-1)?.args).toEqual(['logs', '--timestamps', '--since', '2026-11-04T10:00:00.5Z', 'shade-svc-price-model'])
     expect(await again.logs('price-model', { lines: 100 })).toHaveLength(5)
   })
 
@@ -109,7 +92,7 @@ describe('metrics kept', () => {
     const { docker, recorder, setNow } = await setup()
     docker.state.stats = `${JSON.stringify({ Name: 'shade-svc-price-model', CPUPerc: '1.00%', MemUsage: '10MiB / 512MiB', NetIO: '0B / 0B', BlockIO: '0B / 0B', PIDs: '3' })}\n${JSON.stringify({ Name: 'someone-else', CPUPerc: '99%' })}\n`
     await recorder.tick()
-    expect(docker.calls.at(-1)).toEqual(['stats', '--no-stream', '--format', '{{json .}}', 'shade-svc-price-model'])
+    expect(docker.calls.at(-1)?.args).toEqual(['stats', '--no-stream', '--format', '{{json .}}', 'shade-svc-price-model'])
     setNow('2026-11-05T00:00:30.000Z')
     await recorder.tick()
     const all = await recorder.metrics('price-model', { since: '2026-11-04T00:00:00.000Z', limit: 100 })
@@ -123,7 +106,7 @@ describe('the logs and metrics API', () => {
   it('serves the kept logs and samples of a registered service', async () => {
     const { dir, docker, recorder } = await setup()
     const store = await Store.open(dir)
-    const manager = new ServiceManager({ runtime: docker.runtime, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', recorder })
+    const manager = new ServiceManager({ runtime: docker.runtime, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128, recorder })
     await manager.register(ServiceDeclaration.parse({ name: 'price-model', description: 'x', image: `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`, limits: { cpus: 1, memoryMb: 64, diskMb: 16 } }), true)
     docker.state.stdout = '2026-11-04T09:00:00Z hello\n'
     docker.state.stats = `${JSON.stringify({ Name: 'shade-svc-price-model', CPUPerc: '2%', MemUsage: '1MiB / 64MiB', NetIO: '0B / 0B', BlockIO: '0B / 0B', PIDs: '1' })}\n`

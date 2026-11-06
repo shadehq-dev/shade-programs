@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { ServiceDeclaration } from '../src/declaration.js'
 import { dockerCli } from '../src/runtime.js'
-import { containerName, networkName, ServiceManager } from '../src/services.js'
+import { containerName, networkName } from '../src/names.js'
+import { ServiceManager } from '../src/services.js'
 import { Store } from '../src/store.js'
 
 /*
@@ -26,7 +27,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
 
   it('pulls, scans and runs a service confined, and restarts it when it stops', async () => {
     const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-host-it-')))
-    const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, apiUrl: 'http://shade-api:3000' })
+    const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
     await manager.register(ServiceDeclaration.parse({
       name,
       description: 'An integration test',
@@ -66,7 +67,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
     const echo = `${name}-echo`
     const token = `shd_${'e'.repeat(40)}`
     const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-host-it-')))
-    const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, apiUrl: 'http://shade-api:3000/' })
+    const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
     try {
       await manager.register(ServiceDeclaration.parse({
         name: echo,

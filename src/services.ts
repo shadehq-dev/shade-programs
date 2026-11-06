@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 import { backoffDelay, BACKOFF_MAX_MS } from './backoff.js'
+import { runArgs } from './confinement.js'
 import type { ServiceDeclaration } from './declaration.js'
-import type { ContainerRuntime } from './runtime.js'
+import { HostError } from './errors.js'
+import { containerName, networkName, SERVICE_LABEL } from './names.js'
+import { COMMAND_TIMEOUT_MS, lastLine, type ContainerRuntime } from './runtime.js'
+import { scanFailure, scanImage } from './scan.js'
 import type { Finding, ServiceRecord, Store } from './store.js'
 
 /*
@@ -22,30 +26,10 @@ import type { Finding, ServiceRecord, Store } from './store.js'
  * environment, so neither the process list nor the host's logs show it.
  */
 
-/** The scanner, pinned by digest: the same Trivy as the host's own CI. */
-export const TRIVY_IMAGE = 'aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
-/** Trivy's database, kept between scans. */
-const TRIVY_CACHE_VOLUME = 'shade-host-trivy-cache'
 /** The host's name on each service's network, where the egress proxy listens. */
 const EGRESS_ALIAS = 'shade-egress'
-/** The label on everything the host creates for a service. */
-const SERVICE_LABEL = 'shade-host.service'
 
 const PULL_TIMEOUT_MS = 30 * 60_000
-const SCAN_TIMEOUT_MS = 20 * 60_000
-const COMMAND_TIMEOUT_MS = 60_000
-
-/** A service's container and network share one name. */
-export const containerName = (service: string) => `shade-svc-${service}`
-export const networkName = (service: string) => `shade-svc-${service}`
-
-/** A refusal the API answers with a status. */
-export class HostError extends Error {
-  override name = 'HostError'
-  constructor(readonly code: 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'BAD_GATEWAY' | 'TIMEOUT', message: string) {
-    super(message)
-  }
-}
 
 export interface ManagerOptions {
   runtime: ContainerRuntime
@@ -59,7 +43,7 @@ export interface ManagerOptions {
   /** The SHADE instance's API as the services reach it (`SHADE_API_URL`), given to each service. */
   apiUrl: string
   /** The egress proxy's port. */
-  egressPort?: number
+  egressPort: number
   /** The host's own container, joined to each service's network for the egress. Unset: the network's gateway. */
   hostContainer?: string | undefined
   /** Where the host's own lines about a service go; it also copies the log before the container is replaced. */
@@ -106,102 +90,11 @@ function serviceView(record: ServiceRecord, gvisor: 'on' | 'off') {
   }
 }
 
-/**
- * The arguments of `docker run` for a service: confined as decision 0024 point 6 says. Exported for the tests, which
- * check every flag.
- */
-export function runArgs(declaration: ServiceDeclaration, options: { gvisor: boolean, storageLimit: boolean, env?: readonly string[], network?: string }): string[] {
-  const { name, limits } = declaration
-  const args = [
-    'run', '--detach',
-    '--name', containerName(name),
-    '--hostname', name,
-    '--label', `${SERVICE_LABEL}=${name}`,
-    '--network', options.network ?? networkName(name),
-    '--cap-drop', 'ALL',
-    '--security-opt', 'no-new-privileges',
-    '--read-only',
-    '--tmpfs', `/tmp:rw,nosuid,nodev,size=${limits.diskMb}m`,
-    '--cpus', String(limits.cpus),
-    '--memory', `${limits.memoryMb}m`,
-    '--memory-swap', `${limits.memoryMb}m`,
-    '--pids-limit', String(limits.pids),
-    '--log-driver', 'local',
-    '--log-opt', 'max-size=10m',
-    '--log-opt', 'max-file=3',
-    '--restart', 'no'
-  ]
-  if (options.storageLimit) args.push('--storage-opt', `size=${limits.diskMb}m`)
-  if (options.gvisor) args.push('--runtime', 'runsc')
-  // Names only: Docker takes each value from the `docker` command's environment, never from its arguments.
-  for (const key of options.env ?? []) args.push('--env', key)
-  args.push(declaration.image)
-  assertConfined(args)
-  return args
-}
-
 /** The proxy settings a service gets: its name and token, to the host's egress. Most HTTP clients read these. */
 function proxyEnv(name: string, token: string, address: string): Record<string, string> {
   const url = `http://${name}:${token}@${address}`
   return { HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url }
 }
-
-/** Flags no service ever gets, in any spelling: a last check on the arguments, whatever built them. */
-const FORBIDDEN = new Set(['--privileged', '--cap-add', '--pid', '--ipc', '--uts', '--userns', '--cgroupns', '--cgroup-parent', '--device', '--device-cgroup-rule', '--gpus', '--volume', '-v', '--volumes-from', '--mount', '--publish', '-p', '--publish-all', '-P', '--net', '--network-alias', '--link', '--add-host', '--sysctl', '--oom-kill-disable', '--security-opt=', '--runtime='])
-
-/**
- * Refuses arguments that would loosen a service's confinement. Every flag before the image is read in both spellings,
- * `--flag value` and `--flag=value`, and a short flag with its value attached (`-v/host:/x`) counts as that flag.
- */
-export function assertConfined(args: string[]): void {
-  const image = args.findIndex((arg, index) => index > 0 && !arg.startsWith('-') && !args[index - 1]!.startsWith('-'))
-  const flags = image === -1 ? args : args.slice(0, image)
-  let network: string | undefined
-  flags.forEach((arg, index) => {
-    if (arg.includes('docker.sock')) throw new Error('A service never gets the Docker socket')
-    if (!arg.startsWith('-')) return
-    const [flag, attached] = arg.startsWith('--') ? arg.split(/=(.*)/s) as [string, string | undefined] : [arg.slice(0, 2), arg.length > 2 ? arg.slice(2) : undefined]
-    const value = attached ?? flags[index + 1] ?? ''
-    if (FORBIDDEN.has(flag) || (attached !== undefined && FORBIDDEN.has(`${flag}=`))) throw new Error(`A service never runs with ${flag}`)
-    if (flag === '--security-opt' && value !== 'no-new-privileges') throw new Error(`A service never runs with --security-opt ${value}`)
-    if (flag === '--runtime' && value !== 'runsc') throw new Error(`A service never runs with --runtime ${value}`)
-    if (flag === '--network') {
-      if (network !== undefined || !value.startsWith('shade-svc-')) throw new Error('A service runs on its own network only')
-      network = value
-    }
-  })
-  if (network === undefined) throw new Error('A service runs on its own network only')
-}
-
-/** The findings of Trivy's JSON report. */
-function parseFindings(report: string): Finding[] | undefined {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(report)
-  } catch {
-    return undefined
-  }
-  if (parsed === null || typeof parsed !== 'object') return undefined
-  const results = (parsed as { Results?: unknown }).Results
-  const findings: Finding[] = []
-  for (const result of Array.isArray(results) ? results : []) {
-    for (const found of (result as { Vulnerabilities?: unknown[] }).Vulnerabilities ?? []) {
-      const one = found as Record<string, unknown>
-      findings.push({
-        id: String(one.VulnerabilityID ?? ''),
-        severity: String(one.Severity ?? ''),
-        package: String(one.PkgName ?? ''),
-        installed: String(one.InstalledVersion ?? ''),
-        fixed: String(one.FixedVersion ?? ''),
-        ...(typeof one.Title === 'string' ? { title: one.Title } : {})
-      })
-    }
-  }
-  return findings
-}
-
-/** The last line Docker wrote, for an error message. */
-const lastLine = (text: string) => text.trim().split('\n').at(-1)?.trim() || 'no message'
 
 export class ServiceManager {
   private readonly live = new Map<string, Live>()
@@ -445,23 +338,11 @@ export class ServiceManager {
     }
 
     await this.update(record, { status: 'scanning' })
-    const scan = await this.runtime.docker([
-      'run', '--rm', '--interactive',
-      '--label', `shade-host.scan=${name}`,
-      '--cap-drop', 'ALL',
-      '--security-opt', 'no-new-privileges',
-      '--volume', `${TRIVY_CACHE_VOLUME}:/root/.cache/trivy`,
-      '--entrypoint', 'sh',
-      TRIVY_IMAGE,
-      '-c',
-      // A fixed script: the image comes on the input, never through the Docker socket.
-      'cat > /tmp/image.tar && exec trivy image --input /tmp/image.tar --disable-telemetry --skip-version-check --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format json'
-    ], { timeoutMs: SCAN_TIMEOUT_MS, inputFrom: ['save', image] })
+    const scan = await scanImage(this.runtime, name, image)
     if (this.stale(name, generation)) return
     if (scan.code !== 0) {
-      const findings = parseFindings(scan.stdout)
-      if (findings?.length) return this.fail(record, generation, `The image scan found ${findings.length} high or critical ${findings.length === 1 ? 'vulnerability' : 'vulnerabilities'} with a fix`, findings)
-      return this.fail(record, generation, `The image scan did not finish: ${lastLine(scan.stderr)}`)
+      const failure = scanFailure(scan)
+      return this.fail(record, generation, failure.error, failure.findings)
     }
 
     const network = await this.ensureNetwork(name)
@@ -473,7 +354,7 @@ export class ServiceManager {
     const env: Record<string, string> = {
       SHADE_API_URL: this.options.apiUrl.replace(/\/+$/, ''),
       SHADE_TOKEN: record.shadeToken,
-      ...(proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort ?? 3128}`) : {})
+      ...(proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort}`) : {})
     }
     // What the old container wrote is kept before it goes.
     await this.options.recorder?.collect(name).catch(() => {})

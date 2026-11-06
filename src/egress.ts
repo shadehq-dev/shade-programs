@@ -1,8 +1,8 @@
-import { timingSafeEqual } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { connect, isIP, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
+import { sameText } from './constant-time.js'
 import { isInternalAddress } from './networks.js'
 
 /*
@@ -84,12 +84,6 @@ interface EgressOptions {
 
 const resolveHost = async (host: string): Promise<string[]> => (await lookup(host, { all: true, verbatim: true })).map(entry => entry.address)
 
-const sameText = (a: string, b: string) => {
-  const left = Buffer.from(a)
-  const right = Buffer.from(b)
-  return left.length === right.length && timingSafeEqual(left, right)
-}
-
 /** The service and token in a `Proxy-Authorization: Basic …` header. */
 function credentialsOf(request: IncomingMessage): { service: string, token: string } | undefined {
   const header = request.headers['proxy-authorization']
@@ -104,23 +98,24 @@ function credentialsOf(request: IncomingMessage): { service: string, token: stri
   }
 }
 
-const REASONS: Record<EgressRefusal, [number, string]> = {
-  auth: [407, 'Proxy Authentication Required'],
-  scheme: [403, 'Only HTTPS goes out, through CONNECT'],
-  port: [403, 'Only port 443 goes out'],
-  address: [403, 'Name a host, not an address'],
-  host: [403, 'This host is not in the service\'s declaration'],
-  internal: [403, 'This host has an address inside a private network'],
-  unresolved: [502, 'This host was not found'],
-  connection: [502, 'This host could not be reached'],
-  busy: [429, 'Too many connections at once']
+/** Each refusal's status, the phrase of its status line, and the text it answers with. */
+const REASONS: Record<EgressRefusal, { status: number, phrase: string, text: string }> = {
+  auth: { status: 407, phrase: 'Proxy Authentication Required', text: 'Proxy Authentication Required' },
+  scheme: { status: 403, phrase: 'Forbidden', text: 'Only HTTPS goes out, through CONNECT' },
+  port: { status: 403, phrase: 'Forbidden', text: 'Only port 443 goes out' },
+  address: { status: 403, phrase: 'Forbidden', text: 'Name a host, not an address' },
+  host: { status: 403, phrase: 'Forbidden', text: "This host is not in the service's declaration" },
+  internal: { status: 403, phrase: 'Forbidden', text: 'This host has an address inside a private network' },
+  unresolved: { status: 502, phrase: 'Bad Gateway', text: 'This host was not found' },
+  connection: { status: 502, phrase: 'Bad Gateway', text: 'This host could not be reached' },
+  busy: { status: 429, phrase: 'Too Many Requests', text: 'Too many connections at once' }
 }
 
 /** Answers a refusal and closes the connection. */
 function refuse(socket: Duplex, reason: EgressRefusal): void {
-  const [status, text] = REASONS[reason]
+  const { status, phrase, text } = REASONS[reason]
   const extra = reason === 'auth' ? 'Proxy-Authenticate: Basic realm="shade-host"\r\n' : ''
-  socket.end(`HTTP/1.1 ${status} ${status === 407 ? 'Proxy Authentication Required' : status === 429 ? 'Too Many Requests' : status === 502 ? 'Bad Gateway' : 'Forbidden'}\r\n${extra}Content-Type: text/plain\r\nConnection: close\r\n\r\n${text}\n`)
+  socket.end(`HTTP/1.1 ${status} ${phrase}\r\n${extra}Content-Type: text/plain\r\nConnection: close\r\n\r\n${text}\n`)
 }
 
 export class EgressProxy {
@@ -135,7 +130,7 @@ export class EgressProxy {
       if (this.forwardToApi(request, response)) return
       const credentials = credentialsOf(request)
       this.options.onDecision?.(credentials?.service, `egress refused ${request.method} ${safeTarget(request.url)}: not HTTPS`)
-      response.writeHead(403, { 'content-type': 'text/plain', connection: 'close' }).end(`${REASONS.scheme[1]}\n`)
+      response.writeHead(403, { 'content-type': 'text/plain', connection: 'close' }).end(`${REASONS.scheme.text}\n`)
     })
     this.server.on('connect', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
       socket.on('error', () => {})
@@ -185,7 +180,7 @@ export class EgressProxy {
     const service = this.serviceOf(request)
     if (!service) {
       this.options.onDecision?.(undefined, `egress refused ${target}: no valid service token`)
-      response.writeHead(407, { 'proxy-authenticate': 'Basic realm="shade-host"', 'content-type': 'text/plain', 'connection': 'close' }).end(`${REASONS.auth[1]}\n`)
+      response.writeHead(407, { 'proxy-authenticate': 'Basic realm="shade-host"', 'content-type': 'text/plain', 'connection': 'close' }).end(`${REASONS.auth.text}\n`)
       return true
     }
     const dial = this.options.dial?.(api.host, api.port) ?? { host: api.host, port: api.port }
@@ -209,7 +204,7 @@ export class EgressProxy {
         return
       }
       this.options.onDecision?.(service, `egress refused ${target}: SHADE's API could not be reached`)
-      response.writeHead(502, { 'content-type': 'text/plain', 'connection': 'close' }).end(`${REASONS.connection[1]}\n`)
+      response.writeHead(502, { 'content-type': 'text/plain', 'connection': 'close' }).end(`${REASONS.connection.text}\n`)
     })
     request.setTimeout(API_TIMEOUT_MS, () => upstream.destroy(new Error('timeout')))
     request.pipe(upstream)
@@ -217,15 +212,14 @@ export class EgressProxy {
   }
 
   private async tunnel(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    const credentials = credentialsOf(request)
-    const grant = credentials ? this.options.grantOf(credentials.service) : undefined
-    if (!credentials || !grant || !sameText(credentials.token, grant.token)) {
+    const service = this.serviceOf(request)
+    if (!service) {
       this.options.onDecision?.(undefined, `egress refused ${safeTarget(request.url)}: no valid service token`)
       return refuse(socket, 'auth')
     }
-    const service = credentials.service
+    const hosts = this.options.grantOf(service)?.hosts ?? []
     const decide = (reason: EgressRefusal | undefined, target: string) => {
-      this.options.onDecision?.(service, reason ? `egress refused ${target}: ${REASONS[reason][1].toLowerCase()}` : `egress allowed ${target}`)
+      this.options.onDecision?.(service, reason ? `egress refused ${target}: ${REASONS[reason].text.toLowerCase()}` : `egress allowed ${target}`)
       if (reason) refuse(socket, reason)
     }
 
@@ -238,7 +232,7 @@ export class EgressProxy {
     if (this.api && host === this.api.host && Number(match[2]) === this.api.port) return this.open(service, host, this.api.port, `SHADE's API ${host}:${this.api.port}`, socket, head, decide)
     if (Number(match[2]) !== EGRESS_PORT) return decide('port', safeTarget(target))
     if (isIP(host)) return decide('address', safeTarget(target))
-    if (!grant.hosts.includes(host)) return decide('host', safeTarget(target))
+    if (!hosts.includes(host)) return decide('host', safeTarget(target))
 
     let addresses: string[]
     try {
