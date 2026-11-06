@@ -5,7 +5,8 @@ import { sameText } from './constant-time.js'
 import { checkDeclaration } from './declaration.js'
 import type { HostConfig } from './config.js'
 import { DAY_MS, type Recorder } from './oversight.js'
-import { HostError, type ServiceManager } from './services.js'
+import { HostError } from './errors.js'
+import type { ServiceManager } from './services.js'
 
 /*
  * The host's API (decision 0024; plan step H1), reached only by its SHADE instance:

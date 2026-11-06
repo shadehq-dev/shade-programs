@@ -34,6 +34,9 @@ export interface ContainerRuntime {
 /** How long a quick `docker` command (anything but a pull, a scan or a wait) may take. */
 export const COMMAND_TIMEOUT_MS = 60_000
 
+/** The last line Docker wrote, for an error message. */
+export const lastLine = (text: string) => text.trim().split('\n').at(-1)?.trim() || 'no message'
+
 /** The most output kept from one command; the rest is dropped. */
 const MAX_OUTPUT = 8 * 1024 * 1024
 

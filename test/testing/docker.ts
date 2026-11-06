@@ -1,5 +1,5 @@
 import type { CommandResult, ContainerRuntime, RunOptions } from '../../src/runtime.js'
-import { TRIVY_IMAGE } from '../../src/services.js'
+import { TRIVY_IMAGE } from '../../src/scan.js'
 
 /** The image the tests approve. */
 export const IMAGE = `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`

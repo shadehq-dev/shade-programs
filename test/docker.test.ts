@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { ServiceDeclaration } from '../src/declaration.js'
 import { dockerCli } from '../src/runtime.js'
-import { containerName, networkName, ServiceManager } from '../src/services.js'
+import { containerName, networkName } from '../src/names.js'
+import { ServiceManager } from '../src/services.js'
 import { Store } from '../src/store.js'
 
 /*

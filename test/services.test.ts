@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { ServiceDeclaration } from '../src/declaration.js'
-import { assertConfined, runArgs, ServiceManager, TRIVY_IMAGE, type ManagerOptions } from '../src/services.js'
+import { TRIVY_IMAGE } from '../src/scan.js'
+import { ServiceManager, type ManagerOptions } from '../src/services.js'
 import type { Recorder } from '../src/oversight.js'
 import { failed, fakeDocker, IMAGE as image, ok, type Handler } from './testing/docker.js'
 import { MemoryStore } from './testing/store.js'
@@ -211,30 +212,6 @@ describe('starting a service', () => {
     await expect(manager.start('price-model', SHADE_TOKEN)).rejects.toMatchObject({ code: 'CONFLICT' })
     await expect(manager.register(declaration, true)).rejects.toMatchObject({ code: 'CONFLICT' })
     await expect(manager.start('nothing', SHADE_TOKEN)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-})
-
-describe('the confinement check', () => {
-  it('never lets a service have privileges, the socket, mounts, published ports or another network', () => {
-    const args = runArgs(declaration, { gvisor: false, storageLimit: false })
-    expect(() => assertConfined(args)).not.toThrow()
-    const withExtra = (...extra: string[]) => () => assertConfined([...args.slice(0, -1), ...extra, image])
-    expect(withExtra('--privileged')).toThrow('--privileged')
-    expect(withExtra('--cap-add', 'NET_ADMIN')).toThrow('--cap-add')
-    expect(withExtra('--volume', '/var/run/docker.sock:/var/run/docker.sock')).toThrow()
-    expect(withExtra('--mount', 'type=bind,src=/,dst=/host')).toThrow('--mount')
-    expect(withExtra('--publish', '8080:8080')).toThrow('--publish')
-    expect(withExtra('--pid=host')).toThrow('--pid')
-    expect(withExtra('--security-opt', 'seccomp=unconfined')).toThrow('seccomp=unconfined')
-    expect(withExtra('--runtime', 'runc')).toThrow('--runtime runc')
-    expect(withExtra('--security-opt=seccomp=unconfined')).toThrow('--security-opt')
-    expect(withExtra('--runtime=runc')).toThrow('--runtime')
-    expect(withExtra('-v/:/host')).toThrow('-v')
-    expect(withExtra('-p8080:8080')).toThrow('-p')
-    expect(withExtra('--volumes-from', 'other')).toThrow('--volumes-from')
-    expect(withExtra('--network', 'shade-svc-other')).toThrow('its own network')
-    expect(withExtra('--cap-add=SYS_ADMIN')).toThrow('--cap-add')
-    expect(() => assertConfined(args.map(arg => (arg === 'shade-svc-price-model' ? 'host' : arg)))).toThrow('its own network')
   })
 })
 

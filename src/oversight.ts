@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { COMMAND_TIMEOUT_MS, type ContainerRuntime } from './runtime.js'
-import { containerName } from './services.js'
+import { containerName } from './names.js'
 
 /*
  * Logs and metrics kept for a set period (decision 0024 point 7; plan step H4). Every half minute the host copies what

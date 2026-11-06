@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { ServiceDeclaration } from './declaration.js'
-import { HostError } from './services.js'
+import { HostError } from './errors.js'
 
 /*
  * SHADE calling a service (decision 0024 points 5 and 8; plan step H5): the one sanctioned way in. SHADE never calls a
