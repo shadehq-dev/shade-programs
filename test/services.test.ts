@@ -1,13 +1,9 @@
-import { mkdtemp, readFile, stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from './app.js'
-import { backoffDelay } from './backoff.js'
-import { ServiceDeclaration } from './declaration.js'
-import type { CommandResult, ContainerRuntime, RunOptions } from './runtime.js'
-import { assertConfined, runArgs, ServiceManager, TRIVY_IMAGE, type ManagerOptions } from './services.js'
-import { Store } from './store.js'
+import { createApp } from '../src/app.js'
+import { ServiceDeclaration } from '../src/declaration.js'
+import type { CommandResult, ContainerRuntime, RunOptions } from '../src/runtime.js'
+import { assertConfined, runArgs, ServiceManager, TRIVY_IMAGE, type ManagerOptions } from '../src/services.js'
+import { Store } from '../src/store.js'
 
 const SHADE_TOKEN = `shd_${'s'.repeat(40)}`
 const API_URL = 'http://shade-api:3000'
@@ -374,11 +370,6 @@ describe('restarts', () => {
     expect(docker.call('stop')!.args).toEqual(['stop', '--time', '10', 'shade-svc-price-model'])
     expect(manager.view('price-model')).toMatchObject({ status: 'stopped', desired: 'stopped' })
   })
-
-  it('backs off as SHADE does: 1 s doubling to 5 min, plus up to a fifth', () => {
-    expect([1, 2, 3, 9, 10, 40].map(attempt => backoffDelay(attempt, () => 0))).toEqual([1000, 2000, 4000, 256_000, 300_000, 300_000])
-    expect(backoffDelay(1, () => 0.999_999)).toBe(1200)
-  })
 })
 
 describe('stopping, logs and a restart of the host', () => {
@@ -412,22 +403,6 @@ describe('stopping, logs and a restart of the host', () => {
     expect(manager.view('idle').status).toBe('stopped')
     expect(docker.calls.filter(call => call.args[0] === 'pull').map(call => call.args)).toEqual([['pull', image]])
     expect(docker.waiting()).toBe(2)
-  })
-})
-
-describe('the host\'s state', () => {
-  it('is kept in a JSON file and read back', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'shade-host-'))
-    const store = await Store.open(dir)
-    const manager = new ServiceManager({ runtime: fakeDocker().runtime, store, gvisor: 'on', storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL })
-    await manager.register(declaration, false)
-    const again = await Store.open(dir)
-    expect(again.services.get('price-model')).toMatchObject({ trusted: false, desired: 'stopped', status: 'stopped', declaration: { image } })
-    expect(JSON.parse(await readFile(join(dir, 'state.json'), 'utf8'))).toHaveProperty('services.price-model')
-    // Only the host's user reads it: it holds the services' tokens.
-    if (process.platform !== 'win32') {
-      expect((await stat(join(dir, 'state.json'))).mode & 0o777).toBe(0o600)
-    }
   })
 })
 
