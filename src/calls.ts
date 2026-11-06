@@ -86,8 +86,20 @@ export interface CallTarget {
   noteCall(name: string, text: string): Promise<void>
 }
 
-/** An answer's body, read up to the cap: past it the call fails rather than giving half an answer. */
+const answerTooLarge = () => new HostError('BAD_GATEWAY', `The answer is larger than ${CALL_MAX_RESPONSE_BYTES / (1024 * 1024)} MB`)
+
+/**
+ * An answer's body, read up to the cap: past it the call fails rather than giving half an answer. A declared
+ * `content-length` over the cap fails before anything is read. Keep in step with SHADE's `readCapped`
+ * (`shade/kernel/read-capped.ts`), which this re-implements: SHADE's packages are not published, so the host cannot
+ * import it. This one also stops at the call's timeout.
+ */
 async function readCapped(response: Response, signal: AbortSignal): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > CALL_MAX_RESPONSE_BYTES) {
+    await response.body?.cancel().catch(() => {})
+    throw answerTooLarge()
+  }
   const reader = response.body?.getReader()
   if (!reader) return new Uint8Array()
   const chunks: Uint8Array[] = []
@@ -99,7 +111,7 @@ async function readCapped(response: Response, signal: AbortSignal): Promise<Uint
     size += value.byteLength
     if (size > CALL_MAX_RESPONSE_BYTES) {
       await reader.cancel().catch(() => {})
-      throw new HostError('BAD_GATEWAY', `The answer is larger than ${CALL_MAX_RESPONSE_BYTES / (1024 * 1024)} MB`)
+      throw answerTooLarge()
     }
     chunks.push(value)
   }

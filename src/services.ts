@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 import { backoffDelay, BACKOFF_MAX_MS } from './backoff.js'
 import type { ServiceDeclaration } from './declaration.js'
-import type { ContainerRuntime } from './runtime.js'
+import { COMMAND_TIMEOUT_MS, type ContainerRuntime } from './runtime.js'
 import type { Finding, ServiceRecord, Store } from './store.js'
 
 /*
@@ -33,7 +33,6 @@ const SERVICE_LABEL = 'shade-host.service'
 
 const PULL_TIMEOUT_MS = 30 * 60_000
 const SCAN_TIMEOUT_MS = 20 * 60_000
-const COMMAND_TIMEOUT_MS = 60_000
 
 /** A service's container and network share one name. */
 export const containerName = (service: string) => `shade-svc-${service}`
@@ -59,7 +58,7 @@ export interface ManagerOptions {
   /** The SHADE instance's API as the services reach it (`SHADE_API_URL`), given to each service. */
   apiUrl: string
   /** The egress proxy's port. */
-  egressPort?: number
+  egressPort: number
   /** The host's own container, joined to each service's network for the egress. Unset: the network's gateway. */
   hostContainer?: string | undefined
   /** Where the host's own lines about a service go; it also copies the log before the container is replaced. */
@@ -473,7 +472,7 @@ export class ServiceManager {
     const env: Record<string, string> = {
       SHADE_API_URL: this.options.apiUrl.replace(/\/+$/, ''),
       SHADE_TOKEN: record.shadeToken,
-      ...(proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort ?? 3128}`) : {})
+      ...(proxy.host ? proxyEnv(name, record.egressToken, `${proxy.host}:${this.options.egressPort}`) : {})
     }
     // What the old container wrote is kept before it goes.
     await this.options.recorder?.collect(name).catch(() => {})

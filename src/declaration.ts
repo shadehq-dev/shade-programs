@@ -5,6 +5,9 @@ import * as z from 'zod'
  * needs. It uses the words of SHADE's capabilities declaration (decision 0008): the hosts it calls (`network`), the
  * SHADE actions it uses (`uses`) and the personal data it keeps (`personalData`). An admin approves it in SHADE's admin
  * before anything runs.
+ *
+ * Keep in step with SHADE's side of this, `shade/features/services/shared/services.ts`, which this mirrors: SHADE's
+ * packages are not published, so the host holds its own copy. A change to the declaration's shape goes in both.
  */
 
 /** A service's name: lowercase letters, digits and dashes, as a plugin's. */

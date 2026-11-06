@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ContainerRuntime } from './runtime.js'
+import { COMMAND_TIMEOUT_MS, type ContainerRuntime } from './runtime.js'
 import { containerName } from './services.js'
 
 /*
@@ -12,8 +12,7 @@ import { containerName } from './services.js'
 
 const COLLECT_INTERVAL_MS = 30_000
 const PRUNE_INTERVAL_MS = 60 * 60_000
-const COMMAND_TIMEOUT_MS = 60_000
-const DAY_MS = 24 * 60 * 60_000
+export const DAY_MS = 24 * 60 * 60_000
 
 /** Where a line came from: the service's output, or the host. */
 type LogStream = 'stdout' | 'stderr' | 'host'

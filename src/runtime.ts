@@ -31,6 +31,9 @@ export interface ContainerRuntime {
   docker(args: string[], options?: RunOptions): Promise<CommandResult>
 }
 
+/** How long a quick `docker` command (anything but a pull, a scan or a wait) may take. */
+export const COMMAND_TIMEOUT_MS = 60_000
+
 /** The most output kept from one command; the rest is dropped. */
 const MAX_OUTPUT = 8 * 1024 * 1024
 
