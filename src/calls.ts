@@ -22,23 +22,23 @@ import { HostError } from './services.js'
  */
 
 /** The paths that are the host's own on every service: a plain call never reaches them. */
-export const RESERVED_PREFIX = '/.well-known/shade/'
+const RESERVED_PREFIX = '/.well-known/shade/'
 /** The personal data convention's paths, by what SHADE asks. */
-export const PERSONAL_DATA_PATHS = {
+const PERSONAL_DATA_PATHS = {
   find: `${RESERVED_PREFIX}personal-data/find`,
   erase: `${RESERVED_PREFIX}personal-data/erase`
 } as const
-export type PersonalDataOperation = keyof typeof PERSONAL_DATA_PATHS
+type PersonalDataOperation = keyof typeof PERSONAL_DATA_PATHS
 
-export const CALL_DEFAULT_TIMEOUT_MS = 10_000
-export const CALL_MAX_TIMEOUT_MS = 60_000
-export const CALL_MAX_REQUEST_BYTES = 1024 * 1024
+const CALL_DEFAULT_TIMEOUT_MS = 10_000
+const CALL_MAX_TIMEOUT_MS = 60_000
+const CALL_MAX_REQUEST_BYTES = 1024 * 1024
 export const CALL_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 /** The request headers a call may carry to a service; any other is refused. */
-export const REQUEST_HEADERS = ['accept', 'accept-language', 'content-type', 'if-match', 'if-modified-since', 'if-none-match'] as const
+const REQUEST_HEADERS = ['accept', 'accept-language', 'content-type', 'if-match', 'if-modified-since', 'if-none-match'] as const
 /** The answer's headers SHADE gets back; the others are dropped. */
-export const RESPONSE_HEADERS = ['cache-control', 'content-language', 'content-type', 'etag', 'last-modified', 'location'] as const
+const RESPONSE_HEADERS = ['cache-control', 'content-language', 'content-type', 'etag', 'last-modified', 'location'] as const
 
 const Base64 = z.string().max(Math.ceil(CALL_MAX_REQUEST_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/, 'Send the body as base64')
 
@@ -62,7 +62,7 @@ export const ServiceCall = z.strictObject({
 export type ServiceCall = z.infer<typeof ServiceCall>
 
 /** What the host answers: the service's status, its headers from the list, and its body, base64. */
-export interface CallAnswer {
+interface CallAnswer {
   status: number
   headers: Record<string, string>
   body: string

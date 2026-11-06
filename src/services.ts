@@ -25,11 +25,11 @@ import type { Finding, ServiceRecord, Store } from './store.js'
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */
 export const TRIVY_IMAGE = 'aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
 /** Trivy's database, kept between scans. */
-export const TRIVY_CACHE_VOLUME = 'shade-host-trivy-cache'
+const TRIVY_CACHE_VOLUME = 'shade-host-trivy-cache'
 /** The host's name on each service's network, where the egress proxy listens. */
-export const EGRESS_ALIAS = 'shade-egress'
+const EGRESS_ALIAS = 'shade-egress'
 /** The label on everything the host creates for a service. */
-export const SERVICE_LABEL = 'shade-host.service'
+const SERVICE_LABEL = 'shade-host.service'
 
 const PULL_TIMEOUT_MS = 30 * 60_000
 const SCAN_TIMEOUT_MS = 20 * 60_000
@@ -89,7 +89,7 @@ interface Live {
 }
 
 /** A service as the API shows it. */
-export function serviceView(record: ServiceRecord, gvisor: 'on' | 'off') {
+function serviceView(record: ServiceRecord, gvisor: 'on' | 'off') {
   return {
     name: record.declaration.name,
     image: record.declaration.image,
@@ -141,7 +141,7 @@ export function runArgs(declaration: ServiceDeclaration, options: { gvisor: bool
 }
 
 /** The proxy settings a service gets: its name and token, to the host's egress. Most HTTP clients read these. */
-export function proxyEnv(name: string, token: string, address: string): Record<string, string> {
+function proxyEnv(name: string, token: string, address: string): Record<string, string> {
   const url = `http://${name}:${token}@${address}`
   return { HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url }
 }
@@ -174,7 +174,7 @@ export function assertConfined(args: string[]): void {
 }
 
 /** The findings of Trivy's JSON report. */
-export function parseFindings(report: string): Finding[] | undefined {
+function parseFindings(report: string): Finding[] | undefined {
   let parsed: unknown
   try {
     parsed = JSON.parse(report)
@@ -245,11 +245,6 @@ export class ServiceManager {
 
   list() {
     return [...this.options.store.services.values()].map(record => serviceView(record, this.options.gvisor))
-  }
-
-  /** The work of the service's current start, if any (tests wait on it). */
-  settled(name: string): Promise<void> {
-    return this.live.get(name)?.work ?? Promise.resolve()
   }
 
   /** A line of the host's own in the service's log; a failure to write it never stops the work. */

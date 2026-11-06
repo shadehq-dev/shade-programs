@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
+import type { Recorder } from '../src/oversight.js'
+import type { ServiceManager } from '../src/services.js'
 
 const token = 't'.repeat(40)
 const image = `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`
@@ -12,7 +14,7 @@ const declaration = {
 }
 
 describe('the host\'s API', () => {
-  const app = createApp({ SHADE_HOST_TOKEN: token })
+  const app = createApp({ SHADE_HOST_TOKEN: token }, {} as ServiceManager, {} as Recorder)
   const check = (body: unknown, auth = `Bearer ${token}`) => app.request('/v1/services/check', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: auth } })
 
   it('answers its health without a token', async () => {
