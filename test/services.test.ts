@@ -4,6 +4,7 @@ import { ServiceDeclaration } from '../src/declaration.js'
 import type { CommandResult, ContainerRuntime, RunOptions } from '../src/runtime.js'
 import { assertConfined, runArgs, ServiceManager, TRIVY_IMAGE, type ManagerOptions } from '../src/services.js'
 import { Store } from '../src/store.js'
+import type { Recorder } from '../src/oversight.js'
 
 const SHADE_TOKEN = `shd_${'s'.repeat(40)}`
 const API_URL = 'http://shade-api:3000'
@@ -412,7 +413,7 @@ describe('the services API', () => {
 
   it('registers an approved declaration, starts it, shows it and its logs, and stops it', async () => {
     const { manager } = setup({ logs: () => ok('2026-11-04T10:00:00Z ready\n') })
-    const app = createApp({ SHADE_HOST_TOKEN: token }, manager)
+    const app = createApp({ SHADE_HOST_TOKEN: token }, manager, { logs: (name: string, o: { lines: number }) => manager.logs(name, o.lines), metrics: () => Promise.resolve([]) } as unknown as Recorder)
     const send = (path: string, method = 'GET', body?: unknown) => app.request(path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
     expect((await app.request('/v1/services', { method: 'POST', body: '{}' })).status).toBe(401)

@@ -22,7 +22,7 @@ import { isInternalAddress } from './networks.js'
  *   Nothing else is loosened.
  */
 
-export const EGRESS_PORT = 443
+const EGRESS_PORT = 443
 const CONNECT_TIMEOUT_MS = 10_000
 /** A tunnel with no traffic for this long is closed. */
 const IDLE_TIMEOUT_MS = 5 * 60_000
@@ -61,15 +61,15 @@ function apiOriginOf(url: string): ApiOrigin {
 }
 
 /** Why a CONNECT was refused. */
-export type EgressRefusal = 'auth' | 'scheme' | 'port' | 'address' | 'host' | 'internal' | 'unresolved' | 'connection' | 'busy'
+type EgressRefusal = 'auth' | 'scheme' | 'port' | 'address' | 'host' | 'internal' | 'unresolved' | 'connection' | 'busy'
 
 /** What the proxy needs to know of a service: its token and the hosts it declared. */
-export interface EgressGrant {
+interface EgressGrant {
   token: string
   hosts: readonly string[]
 }
 
-export interface EgressOptions {
+interface EgressOptions {
   /** The grant of a service by name, or nothing when it is unknown or not running. */
   grantOf: (service: string) => EgressGrant | undefined
   /** The SHADE instance's API (the host's SHADE_API_URL): its origin is the one the services may always reach. */

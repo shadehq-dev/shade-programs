@@ -10,13 +10,13 @@ import { containerName } from './services.js'
  * egress decisions, its starts and failures) go into the same log. Days older than SHADE_HOST_KEEP_DAYS are removed.
  */
 
-export const COLLECT_INTERVAL_MS = 30_000
+const COLLECT_INTERVAL_MS = 30_000
 const PRUNE_INTERVAL_MS = 60 * 60_000
 const COMMAND_TIMEOUT_MS = 60_000
 const DAY_MS = 24 * 60 * 60_000
 
 /** Where a line came from: the service's output, or the host. */
-export type LogStream = 'stdout' | 'stderr' | 'host'
+type LogStream = 'stdout' | 'stderr' | 'host'
 
 /** One `docker stats` sample. */
 export interface MetricSample {

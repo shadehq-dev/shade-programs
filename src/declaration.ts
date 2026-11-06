@@ -8,10 +8,10 @@ import * as z from 'zod'
  */
 
 /** A service's name: lowercase letters, digits and dashes, as a plugin's. */
-export const ServiceName = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits and dashes').min(2).max(40)
+const ServiceName = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits and dashes').min(2).max(40)
 
 /** An image pinned by its digest, so what was approved is exactly what runs: `ghcr.io/acme/model@sha256:…`. */
-export const PinnedImage = z.string().max(300)
+const PinnedImage = z.string().max(300)
   .regex(/^[a-z0-9][a-z0-9._/:-]*@sha256:[a-f0-9]{64}$/, 'Pin the image by its digest: <image>@sha256:<64 hex digits>')
 
 /** A public host name (`api.example.com`), never an address or a local name. */

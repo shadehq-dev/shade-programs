@@ -9,8 +9,8 @@ import { ServiceDeclaration } from './declaration.js'
  * one, so a crash never leaves half a file.
  */
 
-export const ServiceStatus = z.enum(['pulling', 'scanning', 'running', 'restarting', 'failed', 'stopped'])
-export type ServiceStatus = z.infer<typeof ServiceStatus>
+const ServiceStatus = z.enum(['pulling', 'scanning', 'running', 'restarting', 'failed', 'stopped'])
+type ServiceStatus = z.infer<typeof ServiceStatus>
 
 /** One finding of the image scan: a high or critical vulnerability with a fix. */
 export const Finding = z.object({

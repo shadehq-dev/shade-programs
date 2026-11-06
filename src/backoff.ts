@@ -3,9 +3,9 @@
  * 5 min, with up to a fifth more as jitter so what failed together does not all start again at once.
  */
 
-export const BACKOFF_FIRST_MS = 1_000
+const BACKOFF_FIRST_MS = 1_000
 export const BACKOFF_MAX_MS = 300_000
-export const BACKOFF_JITTER = 0.2
+const BACKOFF_JITTER = 0.2
 
 /**
  * The wait before try number `attempt` (1 for the first restart), in milliseconds: 1, 2, 4 … 256 and then 300

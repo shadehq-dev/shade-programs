@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { CALL_MAX_RESPONSE_BYTES, forwardCall, personalData, ServiceCall, type CallTarget } from '../src/calls.js'
 import { ServiceDeclaration } from '../src/declaration.js'
+import type { Recorder } from '../src/oversight.js'
 import type { CommandResult, ContainerRuntime } from '../src/runtime.js'
 import { ServiceManager, TRIVY_IMAGE } from '../src/services.js'
 import { Store } from '../src/store.js'
@@ -170,7 +171,7 @@ describe('the calls API', () => {
     store.save = () => Promise.resolve()
     const manager = new ServiceManager({ runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000' })
     const { fetchImpl, asked } = fakeFetch(url => new Response(url.pathname.startsWith('/.well-known') ? '{"records":[{"quote":1}]}' : 'pong'))
-    const app = createApp({ SHADE_HOST_TOKEN: token }, manager, undefined, { fetchImpl })
+    const app = createApp({ SHADE_HOST_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
     const send = (path: string, method = 'GET', body?: unknown, auth = headers) => app.request(path, { method, headers: auth, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     return { manager, send, asked, commands }
   }

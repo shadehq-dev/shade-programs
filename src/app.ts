@@ -59,7 +59,7 @@ function sameToken(given: string, token: string): boolean {
 /** What a check refused, in a line per problem. */
 const problemsOf = (error: z.ZodError) => error.issues.map(issue => `${issue.path.join('.') || 'the request'}: ${issue.message}`)
 
-export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services?: ServiceManager, recorder?: Recorder, options: { fetchImpl?: typeof fetch } = {}): Hono {
+export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services: ServiceManager, recorder: Recorder, options: { fetchImpl?: typeof fetch } = {}): Hono {
   const app = new Hono()
 
   app.get('/health', c => c.json({ ok: true }))
@@ -81,101 +81,99 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
       : c.json({ error: { code: 'VALIDATION', message: 'This is not a valid service declaration', problems: checked.problems } }, 422)
   })
 
-  if (services) {
-    app.post('/v1/services', async (c) => {
-      const body = Registration.safeParse(await c.req.json().catch(() => undefined))
-      if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { declaration, trusted } as JSON' } }, 422)
-      const checked = checkDeclaration(body.data.declaration)
-      if (!checked.ok) return c.json({ error: { code: 'VALIDATION', message: 'This is not a valid service declaration', problems: checked.problems } }, 422)
-      try {
-        return c.json({ service: await services.register(checked.declaration, body.data.trusted) }, 201)
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.post('/v1/services', async (c) => {
+    const body = Registration.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { declaration, trusted } as JSON' } }, 422)
+    const checked = checkDeclaration(body.data.declaration)
+    if (!checked.ok) return c.json({ error: { code: 'VALIDATION', message: 'This is not a valid service declaration', problems: checked.problems } }, 422)
+    try {
+      return c.json({ service: await services.register(checked.declaration, body.data.trusted) }, 201)
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.get('/v1/services', c => c.json({ services: services.list() }))
+  app.get('/v1/services', c => c.json({ services: services.list() }))
 
-    app.get('/v1/services/:name', (c) => {
-      try {
-        return c.json({ service: services.view(c.req.param('name')) })
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.get('/v1/services/:name', (c) => {
+    try {
+      return c.json({ service: services.view(c.req.param('name')) })
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.post('/v1/services/:name/start', async (c) => {
-      const body = Start.safeParse(await c.req.json().catch(() => undefined))
-      if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { token }: the token of the service on the API of SHADE', problems: problemsOf(body.error) } }, 422)
-      try {
-        return c.json({ service: await services.start(c.req.param('name'), body.data.token) }, 202)
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.post('/v1/services/:name/start', async (c) => {
+    const body = Start.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { token }: the token of the service on the API of SHADE', problems: problemsOf(body.error) } }, 422)
+    try {
+      return c.json({ service: await services.start(c.req.param('name'), body.data.token) }, 202)
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.post('/v1/services/:name/stop', async (c) => {
-      try {
-        return c.json({ service: await services.stop(c.req.param('name')) })
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.post('/v1/services/:name/stop', async (c) => {
+    try {
+      return c.json({ service: await services.stop(c.req.param('name')) })
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.delete('/v1/services/:name', async (c) => {
-      try {
-        await services.remove(c.req.param('name'))
-        return c.body(null, 204)
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.delete('/v1/services/:name', async (c) => {
+    try {
+      await services.remove(c.req.param('name'))
+      return c.body(null, 204)
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.post('/v1/services/:name/call', async (c) => {
-      const call = ServiceCall.safeParse(await c.req.json().catch(() => undefined))
-      if (!call.success) return c.json({ error: { code: 'VALIDATION', message: 'This is not a call: { method, path, port?, headers?, body?, timeoutMs? }', problems: problemsOf(call.error) } }, 422)
-      try {
-        return c.json(await forwardCall(services, c.req.param('name'), call.data, options))
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.post('/v1/services/:name/call', async (c) => {
+    const call = ServiceCall.safeParse(await c.req.json().catch(() => undefined))
+    if (!call.success) return c.json({ error: { code: 'VALIDATION', message: 'This is not a call: { method, path, port?, headers?, body?, timeoutMs? }', problems: problemsOf(call.error) } }, 422)
+    try {
+      return c.json(await forwardCall(services, c.req.param('name'), call.data, options))
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.post('/v1/services/:name/personal-data/:operation{find|erase}', async (c) => {
-      const subject = PersonalDataSubject.safeParse(await c.req.json().catch(() => undefined))
-      if (!subject.success) return c.json({ error: { code: 'VALIDATION', message: 'Name the person: { email } or { userIds }', problems: problemsOf(subject.error) } }, 422)
-      try {
-        return c.json(await personalData(services, c.req.param('name'), c.req.param('operation') as 'find' | 'erase', subject.data, options))
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.post('/v1/services/:name/personal-data/:operation{find|erase}', async (c) => {
+    const subject = PersonalDataSubject.safeParse(await c.req.json().catch(() => undefined))
+    if (!subject.success) return c.json({ error: { code: 'VALIDATION', message: 'Name the person: { email } or { userIds }', problems: problemsOf(subject.error) } }, 422)
+    try {
+      return c.json(await personalData(services, c.req.param('name'), c.req.param('operation') as 'find' | 'erase', subject.data, options))
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.get('/v1/services/:name/logs', async (c) => {
-      const lines = Math.min(Math.max(Number.parseInt(c.req.query('lines') ?? '200', 10) || 200, 1), MAX_LOG_LINES)
-      const since = sinceOf(c.req.query('since'), undefined)
-      if (since === false) return c.json({ error: { code: 'VALIDATION', message: 'since must be a time, such as 2026-11-04T10:00:00Z' } }, 422)
-      try {
-        const name = c.req.param('name')
-        services.view(name)
-        return c.json({ lines: recorder ? await recorder.logs(name, { lines, ...(since ? { since } : {}) }) : await services.logs(name, lines) })
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
+  app.get('/v1/services/:name/logs', async (c) => {
+    const lines = Math.min(Math.max(Number.parseInt(c.req.query('lines') ?? '200', 10) || 200, 1), MAX_LOG_LINES)
+    const since = sinceOf(c.req.query('since'), undefined)
+    if (since === false) return c.json({ error: { code: 'VALIDATION', message: 'since must be a time, such as 2026-11-04T10:00:00Z' } }, 422)
+    try {
+      const name = c.req.param('name')
+      services.view(name)
+      return c.json({ lines: await recorder.logs(name, { lines, ...(since ? { since } : {}) }) })
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
-    app.get('/v1/services/:name/metrics', async (c) => {
-      const since = sinceOf(c.req.query('since'), new Date(Date.now() - DAY_MS).toISOString())
-      if (since === false || since === undefined) return c.json({ error: { code: 'VALIDATION', message: 'since must be a time, such as 2026-11-04T10:00:00Z' } }, 422)
-      try {
-        const name = c.req.param('name')
-        services.view(name)
-        return c.json({ samples: recorder ? await recorder.metrics(name, { since, limit: MAX_SAMPLES }) : [] })
-      } catch (error) {
-        return refused(c, error)
-      }
-    })
-  }
+  app.get('/v1/services/:name/metrics', async (c) => {
+    const since = sinceOf(c.req.query('since'), new Date(Date.now() - DAY_MS).toISOString())
+    if (since === false || since === undefined) return c.json({ error: { code: 'VALIDATION', message: 'since must be a time, such as 2026-11-04T10:00:00Z' } }, 422)
+    try {
+      const name = c.req.param('name')
+      services.view(name)
+      return c.json({ samples: await recorder.metrics(name, { since, limit: MAX_SAMPLES }) })
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 
   app.notFound(c => c.json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404))
   return app
