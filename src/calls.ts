@@ -209,7 +209,12 @@ export async function personalData(target: CallTarget, name: string, operation: 
   } catch {
     throw new HostError('BAD_GATEWAY', `${name} answered ${operation} with something that is not JSON`)
   }
-  const checked = operation === 'find' ? FindAnswer.safeParse(parsed) : EraseAnswer.safeParse(parsed)
-  if (!checked.success) throw new HostError('BAD_GATEWAY', operation === 'find' ? `${name} answered find without { records: [...] }` : `${name} answered erase without { deleted: <count> }`)
-  return operation === 'find' ? { records: (checked.data as z.infer<typeof FindAnswer>).records } : { deleted: (checked.data as z.infer<typeof EraseAnswer>).deleted }
+  if (operation === 'find') {
+    const found = FindAnswer.safeParse(parsed)
+    if (!found.success) throw new HostError('BAD_GATEWAY', `${name} answered find without { records: [...] }`)
+    return { records: found.data.records }
+  }
+  const erased = EraseAnswer.safeParse(parsed)
+  if (!erased.success) throw new HostError('BAD_GATEWAY', `${name} answered erase without { deleted: <count> }`)
+  return { deleted: erased.data.deleted }
 }

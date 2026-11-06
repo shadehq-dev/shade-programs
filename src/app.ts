@@ -36,6 +36,9 @@ function sinceOf(value: string | undefined, fallback: string | undefined): strin
   return Number.isNaN(time) ? false : new Date(time).toISOString()
 }
 
+/** The two operations of the personal data convention; the route's pattern lets nothing else through. */
+const Operation = z.enum(['find', 'erase'])
+
 const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
 
 /** A start: the service's token on SHADE's API, fresh from SHADE (step H6), given to the container as SHADE_TOKEN. */
@@ -137,7 +140,7 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
     const subject = PersonalDataSubject.safeParse(await c.req.json().catch(() => undefined))
     if (!subject.success) return c.json({ error: { code: 'VALIDATION', message: 'Name the person: { email } or { userIds }', problems: problemsOf(subject.error) } }, 422)
     try {
-      return c.json(await personalData(services, c.req.param('name'), c.req.param('operation') as 'find' | 'erase', subject.data, options))
+      return c.json(await personalData(services, c.req.param('name'), Operation.parse(c.req.param('operation')), subject.data, options))
     } catch (error) {
       return refused(c, error)
     }
