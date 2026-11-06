@@ -2,12 +2,12 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createApp } from './app.js'
-import { ServiceDeclaration } from './declaration.js'
-import { bytesOf, parseStats, Recorder, timestampNs } from './oversight.js'
-import type { CommandResult, ContainerRuntime } from './runtime.js'
-import { ServiceManager } from './services.js'
-import { Store } from './store.js'
+import { createApp } from '../src/app.js'
+import { ServiceDeclaration } from '../src/declaration.js'
+import { bytesOf, parseStats, Recorder, timestampNs } from '../src/oversight.js'
+import type { CommandResult, ContainerRuntime } from '../src/runtime.js'
+import { ServiceManager } from '../src/services.js'
+import { Store } from '../src/store.js'
 
 const ok = (stdout = '', stderr = ''): CommandResult => ({ code: 0, stdout, stderr })
 

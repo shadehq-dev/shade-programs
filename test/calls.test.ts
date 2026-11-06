@@ -1,12 +1,12 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
-import { createApp } from './app.js'
-import { CALL_MAX_RESPONSE_BYTES, forwardCall, personalData, ServiceCall, type CallTarget } from './calls.js'
-import { ServiceDeclaration } from './declaration.js'
-import type { CommandResult, ContainerRuntime } from './runtime.js'
-import { ServiceManager, TRIVY_IMAGE } from './services.js'
-import { Store } from './store.js'
+import { createApp } from '../src/app.js'
+import { CALL_MAX_RESPONSE_BYTES, forwardCall, personalData, ServiceCall, type CallTarget } from '../src/calls.js'
+import { ServiceDeclaration } from '../src/declaration.js'
+import type { CommandResult, ContainerRuntime } from '../src/runtime.js'
+import { ServiceManager, TRIVY_IMAGE } from '../src/services.js'
+import { Store } from '../src/store.js'
 
 const SHADE_TOKEN = `shd_${'s'.repeat(40)}`
 const image = `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`

@@ -2,10 +2,10 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ServiceDeclaration } from './declaration.js'
-import { dockerCli } from './runtime.js'
-import { containerName, networkName, ServiceManager } from './services.js'
-import { Store } from './store.js'
+import { ServiceDeclaration } from '../src/declaration.js'
+import { dockerCli } from '../src/runtime.js'
+import { containerName, networkName, ServiceManager } from '../src/services.js'
+import { Store } from '../src/store.js'
 
 /*
  * The real Docker on this machine: skipped unless SHADE_HOST_DOCKER_TESTS=1. It pulls busybox and Trivy, scans
