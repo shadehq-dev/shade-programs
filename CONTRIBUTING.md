@@ -1,6 +1,6 @@
-# Contributing to shade-host
+# Contributing to shade-services
 
-Thanks for helping. shade-host is the host for a SHADE instance's own services: a separate program beside SHADE, not
+Thanks for helping. shade-services is the host for a SHADE instance's own services: a separate program beside SHADE, not
 a plugin. What it does and how to run it is in the [README](README.md).
 
 ## Issues
@@ -49,7 +49,7 @@ pnpm test         # the tests use a fake Docker
 pnpm build
 ```
 
-With Docker on the machine, `SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service. Run it for a change to
+With Docker on the machine, `SHADE_SERVICES_DOCKER_TESTS=1 pnpm test` also runs a real service. Run it for a change to
 how services are started, limited or networked.
 
 ### How a change is put together

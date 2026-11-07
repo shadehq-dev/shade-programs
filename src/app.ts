@@ -16,7 +16,7 @@ import type { ServiceManager } from './services.js'
  * - `GET /v1/services`, `GET /v1/services/:name`: their status (pulling, scanning, running, restarting, failed, stopped).
  * - `POST /v1/services/:name/start` with `{ token }`, its token on SHADE's API (step H6), and `/stop`: a start answers
  *   at once (202); follow it with the status. The token is kept, never answered or logged.
- * - `GET /v1/services/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_HOST_KEEP_DAYS (step H4).
+ * - `GET /v1/services/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_SERVICES_KEEP_DAYS (step H4).
  * - `GET /v1/services/:name/metrics?since=…`: its `docker stats` samples, kept as long (step H4).
  * - `DELETE /v1/services/:name`: a revoked service taken off the host (step H5).
  * - `POST /v1/services/:name/call`: SHADE's sanctioned call to a running service's port (step H5, calls.ts).
@@ -55,7 +55,7 @@ function refused(c: Context, error: unknown) {
 /** What a check refused, in a line per problem. */
 const problemsOf = (error: z.ZodError) => error.issues.map(issue => `${issue.path.join('.') || 'the request'}: ${issue.message}`)
 
-export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services: ServiceManager, recorder: Recorder, options: { fetchImpl?: typeof fetch } = {}): Hono {
+export function createApp(config: Pick<HostConfig, 'SHADE_SERVICES_TOKEN'>, services: ServiceManager, recorder: Recorder, options: { fetchImpl?: typeof fetch } = {}): Hono {
   const app = new Hono()
 
   app.get('/health', c => c.json({ ok: true }))
@@ -63,7 +63,7 @@ export function createApp(config: Pick<HostConfig, 'SHADE_HOST_TOKEN'>, services
   app.use('/v1/*', async (c, next) => {
     const header = c.req.header('authorization') ?? ''
     const given = header.startsWith('Bearer ') ? header.slice(7) : ''
-    if (!given || !sameText(given, config.SHADE_HOST_TOKEN)) return c.json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }, 401)
+    if (!given || !sameText(given, config.SHADE_SERVICES_TOKEN)) return c.json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }, 401)
     await next()
     return undefined
   })

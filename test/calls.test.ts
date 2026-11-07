@@ -161,7 +161,7 @@ describe('the calls API', () => {
     const store = new MemoryStore()
     const manager = new ServiceManager({ runtime: docker.runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128 })
     const { fetchImpl, asked } = fakeFetch(url => new Response(url.pathname.startsWith('/.well-known') ? '{"records":[{"quote":1}]}' : 'pong'))
-    const app = createApp({ SHADE_HOST_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
+    const app = createApp({ SHADE_SERVICES_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
     const send = (path: string, method = 'GET', body?: unknown, auth = headers) => app.request(path, { method, headers: auth, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     return { manager, send, asked, docker }
   }

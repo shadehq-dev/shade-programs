@@ -18,7 +18,7 @@ const declaration = ServiceDeclaration.parse({
 
 describe('the host\'s state', () => {
   it('is kept in a JSON file and read back', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'shade-host-'))
+    const dir = await mkdtemp(join(tmpdir(), 'shade-services-'))
     const store = await Store.open(dir)
     const manager = new ServiceManager({ runtime: fakeDocker().runtime, store, gvisor: 'on', storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128 })
     await manager.register(declaration, false)

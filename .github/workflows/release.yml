@@ -1,8 +1,8 @@
 name: Release
 
-# A release (SHADE's plan for shade-host, step H6): pushing a tag `v<version>` that matches package.json checks the
+# A release (SHADE's plan for shade-services, step H6): pushing a tag `v<version>` that matches package.json checks the
 # code, builds the image once, scans it with the same Trivy as CI, and pushes it to GitHub's container registry as
-# ghcr.io/shadehq-dev/shade-host:<version>. Nothing else starts it, so it costs no minutes until a tag is pushed.
+# ghcr.io/shadehq-dev/shade-services:<version>. Nothing else starts it, so it costs no minutes until a tag is pushed.
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/shadehq-dev/shade-host
+      IMAGE: ghcr.io/shadehq-dev/shade-services
     steps:
       - uses: actions/checkout@v4
       - name: The tag matches package.json

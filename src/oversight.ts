@@ -7,7 +7,8 @@ import { containerName } from './names.js'
  * Logs and metrics kept for a set period (decision 0024 point 7; plan step H4). Every half minute the host copies what
  * each service wrote (`docker logs --since`) and a `docker stats` sample into files of one day each, under the data
  * folder: logs/<service>/<day>.log and metrics/<service>/<day>.jsonl. The host's own lines about a service (its
- * egress decisions, its starts and failures) go into the same log. Days older than SHADE_HOST_KEEP_DAYS are removed.
+ * egress decisions, its starts and failures) go into the same log. Days older than SHADE_SERVICES_KEEP_DAYS are
+ * removed.
  */
 
 const COLLECT_INTERVAL_MS = 30_000
@@ -108,7 +109,7 @@ export class Recorder {
 
   /** Copies, samples and removes old days on a timer. */
   start(): void {
-    this.timer = setInterval(() => void this.tick().catch(error => console.error(`[shade-host] oversight: ${(error as Error).message}`)), COLLECT_INTERVAL_MS)
+    this.timer = setInterval(() => void this.tick().catch(error => console.error(`[shade-services] oversight: ${(error as Error).message}`)), COLLECT_INTERVAL_MS)
     this.pruneTimer = setInterval(() => void this.prune().catch(() => {}), PRUNE_INTERVAL_MS)
     void this.prune().catch(() => {})
   }

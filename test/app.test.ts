@@ -14,7 +14,7 @@ const declaration = {
 }
 
 describe('the host\'s API', () => {
-  const app = createApp({ SHADE_HOST_TOKEN: token }, {} as ServiceManager, {} as Recorder)
+  const app = createApp({ SHADE_SERVICES_TOKEN: token }, {} as ServiceManager, {} as Recorder)
   const check = (body: unknown, auth = `Bearer ${token}`) => app.request('/v1/services/check', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: auth } })
 
   it('answers its health without a token', async () => {

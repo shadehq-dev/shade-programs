@@ -9,13 +9,13 @@ import { ServiceManager } from '../src/services.js'
 import { Store } from '../src/store.js'
 
 /*
- * The real Docker on this machine: skipped unless SHADE_HOST_DOCKER_TESTS=1. It pulls busybox and Trivy, scans
+ * The real Docker on this machine: skipped unless SHADE_SERVICES_DOCKER_TESTS=1. It pulls busybox and Trivy, scans
  * busybox, runs it confined and checks what Docker made. Busybox's shell ends at once, so it also restarts.
- * With SHADE_HOST_ECHO_IMAGE (the example service, pushed and pinned: `<registry>/echo@sha256:…`), it also runs the
- * echo service and checks that its token reached it without being on any command line.
+ * With SHADE_SERVICES_ECHO_IMAGE (the example service, pushed and pinned: `<registry>/echo@sha256:…`), it also runs
+ * the echo service and checks that its token reached it without being on any command line.
  */
-const enabled = process.env.SHADE_HOST_DOCKER_TESTS === '1'
-const echoImage = process.env.SHADE_HOST_ECHO_IMAGE
+const enabled = process.env.SHADE_SERVICES_DOCKER_TESTS === '1'
+const echoImage = process.env.SHADE_SERVICES_ECHO_IMAGE
 const docker = dockerCli()
 const name = `it-${Date.now().toString(36)}`
 
@@ -26,7 +26,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
   })
 
   it('pulls, scans and runs a service confined, and restarts it when it stops', async () => {
-    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-host-it-')))
+    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-services-it-')))
     const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
     await manager.register(ServiceDeclaration.parse({
       name,
@@ -53,7 +53,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
       Tmpfs: { '/tmp': 'rw,nosuid,nodev,size=16m' }
     })
     expect(container.HostConfig.Binds ?? []).toEqual([])
-    expect(container.Config.Labels['shade-host.service']).toBe(name)
+    expect(container.Config.Labels['shade-services.service']).toBe(name)
     expect((await docker.docker(['network', 'inspect', '--format', '{{.Internal}}', networkName(name)])).stdout.trim()).toBe('true')
 
     const restarted = Date.now() + 30_000
@@ -66,7 +66,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
   it.skipIf(!echoImage)('gives the echo service its SHADE token and address, never on a command line', async () => {
     const echo = `${name}-echo`
     const token = `shd_${'e'.repeat(40)}`
-    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-host-it-')))
+    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-services-it-')))
     const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
     try {
       await manager.register(ServiceDeclaration.parse({

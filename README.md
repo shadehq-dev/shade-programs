@@ -1,10 +1,10 @@
-# shade-host
+# shade-services
 
 A host for a SHADE instance's own services: the client's code in any language, as containers, approved and watched
 from SHADE's admin (SHADE's decision 0024). One host serves one instance, so one client's code never shares a host
 with another's. SHADE never needs it: an instance without a host runs as before.
 
-**Pre-release.** This repository is being built in steps (SHADE's docs: *Project → Plans → shade-host plan*):
+**Pre-release.** This repository is being built in steps (SHADE's docs: *Project → Plans → shade-services plan*):
 
 | Step | What | State |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ erases that data through it (below).
 
 ```sh
 pnpm install
-SHADE_HOST_TOKEN=<at least 32 characters> SHADE_API_URL=http://localhost:3000 pnpm dev
+SHADE_SERVICES_TOKEN=<at least 32 characters> SHADE_API_URL=http://localhost:3000 pnpm dev
 ```
 
 The host drives Docker with the `docker` command, as Coolify does. It is the one component that holds the Docker
@@ -49,25 +49,25 @@ socket; no service ever gets it. Its image carries the `docker` command; give th
 socket's group:
 
 ```sh
-docker run -d --name shade-host \
+docker run -d --name shade-services \
   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
-  -v shade-host-data:/data -e SHADE_HOST_TOKEN=… -e SHADE_API_URL=http://shade-api:3000 -e SHADE_HOST_CONTAINER=shade-host \
-  ghcr.io/shadehq-dev/shade-host
+  -v shade-services-data:/data -e SHADE_SERVICES_TOKEN=… -e SHADE_API_URL=http://shade-api:3000 -e SHADE_SERVICES_CONTAINER=shade-services \
+  ghcr.io/shadehq-dev/shade-services
 ```
 
 | Setting | Meaning |
 | --- | --- |
-| `SHADE_HOST_TOKEN` | The token its SHADE instance sends (`Authorization: Bearer …`), at least 32 characters. Required. |
-| `SHADE_HOST_PORT` | Where it listens; 8090 by default. |
+| `SHADE_SERVICES_TOKEN` | The token its SHADE instance sends (`Authorization: Bearer …`), at least 32 characters. Required. |
+| `SHADE_SERVICES_PORT` | Where it listens; 8090 by default. |
 | `SHADE_API_URL` | The SHADE instance it serves, as its services reach it: an http or https address, on Coolify usually the instance's internal one (`http://<api container>:3000`). Required. Each service gets it as `SHADE_API_URL`, and its origin is the one place the egress proxy lets a service reach even when it is private or plain http. |
-| `SHADE_HOST_DATA` | The folder for its state (`state.json`); `./data` by default, `/data` in the image. |
-| `SHADE_HOST_GVISOR` | `on` (default): untrusted services run under gVisor (`runsc`), and never start where Docker lacks it. `off`: in plain containers, for development only. |
-| `SHADE_HOST_STORAGE_LIMIT` | `auto` (default): a disk limit on the container's layer where the storage driver allows one (btrfs, zfs, devicemapper, overlay2 on xfs). `on` or `off` to choose. |
-| `SHADE_HOST_MAX_RESTARTS` | Restarts in a row before a service is marked failed; 10 by default. |
-| `SHADE_HOST_KEEP_DAYS` | How many days of each service's logs and metrics are kept; 14 by default. |
-| `SHADE_HOST_EGRESS_PORT` | Where the egress proxy listens; 3128 by default. |
-| `SHADE_HOST_CONTAINER` | The host's own container. The host joins each service's network with it, as `shade-egress`, so the service reaches the egress proxy. Unset (the host outside a container): the network's gateway, where Docker gives an internal network one. |
-| `SHADE_HOST_DOCKER` | The `docker` command to run; `docker` by default. |
+| `SHADE_SERVICES_DATA` | The folder for its state (`state.json`); `./data` by default, `/data` in the image. |
+| `SHADE_SERVICES_GVISOR` | `on` (default): untrusted services run under gVisor (`runsc`), and never start where Docker lacks it. `off`: in plain containers, for development only. |
+| `SHADE_SERVICES_STORAGE_LIMIT` | `auto` (default): a disk limit on the container's layer where the storage driver allows one (btrfs, zfs, devicemapper, overlay2 on xfs). `on` or `off` to choose. |
+| `SHADE_SERVICES_MAX_RESTARTS` | Restarts in a row before a service is marked failed; 10 by default. |
+| `SHADE_SERVICES_KEEP_DAYS` | How many days of each service's logs and metrics are kept; 14 by default. |
+| `SHADE_SERVICES_EGRESS_PORT` | Where the egress proxy listens; 3128 by default. |
+| `SHADE_SERVICES_CONTAINER` | The host's own container. The host joins each service's network with it, as `shade-egress`, so the service reaches the egress proxy. Unset (the host outside a container): the network's gateway, where Docker gives an internal network one. |
+| `SHADE_SERVICES_DOCKER` | The `docker` command to run; `docker` by default. |
 
 ## Its API
 
@@ -93,7 +93,7 @@ Every `/v1` route needs the token. `GET /health` needs none.
    never the Docker socket. A high or critical finding with a fix refuses the start, with the findings.
 3. It runs with every capability dropped, `no-new-privileges`, a read-only root with a `/tmp` of its disk limit, its
    CPU, memory and process limits, and a network of its own (`shade-svc-<name>`, internal: no way out). Never
-   privileged, never a mount, never a published port. Everything carries the label `shade-host.service=<name>`.
+   privileged, never a mount, never a published port. Everything carries the label `shade-services.service=<name>`.
 4. An untrusted service (`trusted: false`) runs under gVisor (`--runtime runsc`).
 5. It gets these variables: `SHADE_API_URL` (the host's, without a trailing slash), `SHADE_TOKEN` (its token on
    SHADE's API, from its last start) and `HTTPS_PROXY`, `HTTP_PROXY` (and lowercase) with its name and egress token.
@@ -151,16 +151,16 @@ Anything else is refused as 502. A service that keeps nothing personal keeps not
 root is read-only and its `/tmp` goes with its container.
 
 **Logs and metrics.** Every half minute the host copies each service's new log lines and a `docker stats` sample into
-day files under the data folder (`logs/<service>/`, `metrics/<service>/`). Days older than `SHADE_HOST_KEEP_DAYS` are
-removed.
+day files under the data folder (`logs/<service>/`, `metrics/<service>/`). Days older than `SHADE_SERVICES_KEEP_DAYS`
+are removed.
 
-**The host's own API on the services' networks.** With `SHADE_HOST_CONTAINER`, the host's container joins each
+**The host's own API on the services' networks.** With `SHADE_SERVICES_CONTAINER`, the host's container joins each
 service's network (as `shade-egress`), so a service can reach the host's API port as well as its egress port. Every
-`/v1` route still needs `SHADE_HOST_TOKEN`, which no service gets, so a service can call `/health` there and nothing
+`/v1` route still needs `SHADE_SERVICES_TOKEN`, which no service gets, so a service can call `/health` there and nothing
 else.
 
 On a machine without Docker's bridge networks in reach (Docker Desktop on macOS or Windows), the host reaches a
-service's address only when it runs in a container itself, with `SHADE_HOST_CONTAINER` set.
+service's address only when it runs in a container itself, with `SHADE_SERVICES_CONTAINER` set.
 
 ## An example service
 
@@ -173,15 +173,15 @@ build, push and pin it.
 ## Checks
 
 `pnpm typecheck`, `pnpm test` and `pnpm build` check it; the tests use a fake Docker. With Docker on the machine,
-`SHADE_HOST_DOCKER_TESTS=1 pnpm test` also runs a real service, and with `SHADE_HOST_ECHO_IMAGE=<registry>/echo@sha256:…`
-the example service too. CI also builds the host's image and the example's and scans them with Trivy.
+`SHADE_SERVICES_DOCKER_TESTS=1 pnpm test` also runs a real service, and with
+`SHADE_SERVICES_ECHO_IMAGE=<registry>/echo@sha256:…` the example service too. CI also builds the host's image and the example's and scans them with Trivy.
 
 ## Releasing
 
 A release is a tag `v<version>` matching `package.json`'s version, pushed by hand (`git tag v0.1.0 && git push origin
 v0.1.0`). The `Release` workflow then typechecks and tests the code, builds the image once, scans it with Trivy and
-pushes it to `ghcr.io/shadehq-dev/shade-host:<version>`; its run's summary names the pushed digest. Only a tag starts
-it.
+pushes it to `ghcr.io/shadehq-dev/shade-services:<version>`; its run's summary names the pushed digest. Only a tag
+starts it.
 
 ## Licence
 

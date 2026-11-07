@@ -1,7 +1,7 @@
-# echo, a test service for shade-host (plan step H6): one file on Node's standard library, run as the unprivileged node
-# user. The same pinned base as shade-host's own image; its Debian packages get the security fixes released since that
-# digest (the host's Trivy scan refuses fixable high or critical findings), and npm and yarn go (corepack too, before
-# Node 25), since nothing here runs them.
+# echo, a test service for shade-services (plan step H6): one file on Node's standard library, run as the unprivileged
+# node user. The same pinned base as shade-services' own image; its Debian packages get the security fixes released
+# since that digest (the host's Trivy scan refuses fixable high or critical findings), and npm and yarn go (corepack
+# too, before Node 25), since nothing here runs them.
 FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
 ENV NODE_ENV=production
 RUN apt-get update \
