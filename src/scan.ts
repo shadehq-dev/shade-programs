@@ -7,7 +7,7 @@ import type { Finding } from './store.js'
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */
 export const TRIVY_IMAGE = 'aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
 /** Trivy's database, kept between scans. */
-const TRIVY_CACHE_VOLUME = 'shade-host-trivy-cache'
+const TRIVY_CACHE_VOLUME = 'shade-services-trivy-cache'
 const SCAN_TIMEOUT_MS = 20 * 60_000
 
 /** The findings of Trivy's JSON report. */
@@ -41,7 +41,7 @@ function parseFindings(report: string): Finding[] | undefined {
 export function scanImage(runtime: ContainerRuntime, name: string, image: string): Promise<CommandResult> {
   return runtime.docker([
     'run', '--rm', '--interactive',
-    '--label', `shade-host.scan=${name}`,
+    '--label', `shade-services.scan=${name}`,
     '--cap-drop', 'ALL',
     '--security-opt', 'no-new-privileges',
     '--volume', `${TRIVY_CACHE_VOLUME}:/root/.cache/trivy`,

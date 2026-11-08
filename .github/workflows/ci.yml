@@ -35,18 +35,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t shade-host:ci .
+      - run: docker build -t shade-services:ci .
       # The same Trivy as SHADE's: a high or critical finding with a fix fails.
       - name: Trivy
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
           aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
           image --disable-telemetry --skip-version-check --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
-          --exit-code 1 shade-host:ci
-      - run: docker build -t shade-host-echo:ci examples/echo-service
+          --exit-code 1 shade-services:ci
+      - run: docker build -t shade-services-echo:ci examples/echo-service
       - name: Trivy (the example service)
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
           aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
           image --disable-telemetry --skip-version-check --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
-          --exit-code 1 shade-host-echo:ci
+          --exit-code 1 shade-services-echo:ci

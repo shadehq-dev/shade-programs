@@ -38,7 +38,7 @@ describe('starting a service', () => {
     expect(manager.view('price-model')).toMatchObject({ status: 'running', trusted: true, isolation: 'container', restarts: 0 })
     expect(docker.kinds()).toEqual(['pull', 'image inspect', 'scan', 'network inspect', 'network create', 'network inspect', 'rm', 'info', 'run', 'wait'])
     expect(docker.call('pull')!.args).toEqual(['pull', image])
-    expect(docker.call('network create')!.args).toEqual(['network', 'create', '--internal', '--label', 'shade-host.service=price-model', 'shade-svc-price-model'])
+    expect(docker.call('network create')!.args).toEqual(['network', 'create', '--internal', '--label', 'shade-services.service=price-model', 'shade-svc-price-model'])
 
     const scan = docker.call('scan')!
     expect(scan.options?.inputFrom).toEqual(['save', image])
@@ -48,7 +48,7 @@ describe('starting a service', () => {
 
     expect(docker.call('run')!.args).toEqual([
       'run', '--detach', '--name', 'shade-svc-price-model', '--hostname', 'price-model',
-      '--label', 'shade-host.service=price-model',
+      '--label', 'shade-services.service=price-model',
       '--network', 'shade-svc-price-model',
       '--cap-drop', 'ALL',
       '--security-opt', 'no-new-privileges',
@@ -95,12 +95,12 @@ describe('starting a service', () => {
   })
 
   it('joins the host\'s own container to the service\'s network as the egress, when it runs in one', async () => {
-    const { docker, manager } = setup({ 'network connect': () => failed('Error response from daemon: endpoint with name shade-host already exists in network shade-svc-price-model') }, { hostContainer: 'shade-host', egressPort: 3200 })
+    const { docker, manager } = setup({ 'network connect': () => failed('Error response from daemon: endpoint with name shade-services already exists in network shade-svc-price-model') }, { hostContainer: 'shade-services', egressPort: 3200 })
     await manager.register(declaration, true)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model').status).toBe('running')
-    expect(docker.call('network connect')!.args).toEqual(['network', 'connect', '--alias', 'shade-egress', 'shade-svc-price-model', 'shade-host'])
+    expect(docker.call('network connect')!.args).toEqual(['network', 'connect', '--alias', 'shade-egress', 'shade-svc-price-model', 'shade-services'])
     expect(docker.call('run')!.options?.env?.HTTPS_PROXY).toBe(`http://price-model:${manager.egressGrant('price-model')!.token}@shade-egress:3200`)
     expect(manager.egressGrant('price-model')).toEqual({ token: expect.stringMatching(/^[a-f0-9]{48}$/), hosts: ['api.example.com'] })
     expect(manager.view('price-model')).not.toHaveProperty('egressToken')
@@ -333,7 +333,7 @@ describe('the services API', () => {
 
   it('registers an approved declaration, starts it, shows it and its logs, and stops it', async () => {
     const { manager } = setup({ logs: () => ok('2026-11-04T10:00:00Z ready\n') })
-    const app = createApp({ SHADE_HOST_TOKEN: token }, manager, { logs: (name: string, o: { lines: number }) => manager.logs(name, o.lines), metrics: () => Promise.resolve([]) } as unknown as Recorder)
+    const app = createApp({ SHADE_SERVICES_TOKEN: token }, manager, { logs: (name: string, o: { lines: number }) => manager.logs(name, o.lines), metrics: () => Promise.resolve([]) } as unknown as Recorder)
     const send = (path: string, method = 'GET', body?: unknown) => app.request(path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
     expect((await app.request('/v1/services', { method: 'POST', body: '{}' })).status).toBe(401)

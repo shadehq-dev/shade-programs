@@ -197,7 +197,7 @@ export class ServiceManager {
 
   /**
    * Takes a service off the host (SHADE revoked it): stops it, removes its container and its network, and forgets it.
-   * Its kept logs and metrics stay until SHADE_HOST_KEEP_DAYS removes them.
+   * Its kept logs and metrics stay until SHADE_SERVICES_KEEP_DAYS removes them.
    */
   async remove(name: string): Promise<void> {
     this.recordOf(name)
@@ -388,7 +388,7 @@ export class ServiceManager {
     const gateway = await this.runtime.docker(['network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Gateway}}{{end}}', network], { timeoutMs: COMMAND_TIMEOUT_MS })
     const address = gateway.code === 0 ? gateway.stdout.trim() : ''
     if (address) return { ok: true, host: address.includes(':') ? `[${address}]` : address }
-    return hosts.length ? { ok: false, error: 'The service declares hosts, and its network has no way to the egress proxy: set SHADE_HOST_CONTAINER' } : { ok: true }
+    return hosts.length ? { ok: false, error: 'The service declares hosts, and its network has no way to the egress proxy: set SHADE_SERVICES_CONTAINER' } : { ok: true }
   }
 
   /** The service's own network, internal (no way out), made once. An error message when it cannot be used. */

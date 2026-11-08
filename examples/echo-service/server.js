@@ -1,4 +1,4 @@
-// echo: a test service for shade-host (SHADE's decision 0024, plan step H6). Node's standard library only.
+// echo: a test service for shade-services (SHADE's decision 0024, plan step H6). Node's standard library only.
 //
 // It serves one port and shows what a service on the host can do:
 // - GET  /health                      whether it answers

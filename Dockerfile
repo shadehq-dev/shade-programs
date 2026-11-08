@@ -1,4 +1,4 @@
-# shade-host's image (decision 0024): its API, built from TypeScript, run as the unprivileged node user.
+# shade-services' image (decision 0024): its API, built from TypeScript, run as the unprivileged node user.
 # The same pinned base as SHADE's image. It drives Docker with the `docker` command, copied from Docker's own image;
 # give it the socket and the socket's group (README).
 FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS build
@@ -14,7 +14,7 @@ FROM docker:29.9.3-cli@sha256:4d742ab934c2149b628bf26369ac3ec51cb91e2e28fe6722a0
 
 FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS runtime
 ENV NODE_ENV=production
-ENV SHADE_HOST_DATA=/data
+ENV SHADE_SERVICES_DATA=/data
 # The base's own packages get Debian's security fixes released since the digest above (Trivy fails the image on
 # fixable ones), as in SHADE's image. npm and yarn come with the Node image (corepack too before Node 25) but nothing
 # runs them here (the build stage installed every package), so they go, with the advisories of the packages they
@@ -33,5 +33,5 @@ COPY package.json LICENSE ./
 USER node
 VOLUME /data
 EXPOSE 8090 3128
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD node -e "fetch('http://127.0.0.1:' + (process.env.SHADE_HOST_PORT || 8090) + '/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD node -e "fetch('http://127.0.0.1:' + (process.env.SHADE_SERVICES_PORT || 8090) + '/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["node", "dist/server.js"]

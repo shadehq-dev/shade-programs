@@ -5,7 +5,7 @@ import { ServiceDeclaration } from './declaration.js'
 
 /*
  * What the host remembers: each registered service, its approved declaration, whether it should run and how it is.
- * One JSON file in the data folder (`SHADE_HOST_DATA`), written whole to a new file and then renamed over the old
+ * One JSON file in the data folder (`SHADE_SERVICES_DATA`), written whole to a new file and then renamed over the old
  * one, so a crash never leaves half a file.
  */
 
@@ -69,7 +69,7 @@ export class Store {
       throw error
     }
     const parsed = StateFile.safeParse(JSON.parse(text))
-    if (!parsed.success) throw new Error(`shade-host cannot read ${store.file}: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
+    if (!parsed.success) throw new Error(`shade-services cannot read ${store.file}: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
     for (const [name, record] of Object.entries(parsed.data.services)) store.services.set(name, record)
     return store
   }

@@ -1,7 +1,7 @@
-# echo: a test service for shade-host
+# echo: a test service for shade-services
 
-A small service for trying the host out beside a test instance (SHADE's shade-host plan, step H6). One file on Node's
-standard library (`server.js`), no dependencies, a `Dockerfile` on a pinned base, and its declaration (`service.json`).
+A small service for trying the host out beside a test instance (SHADE's shade-services plan, step H6). One file on
+Node's standard library (`server.js`), no dependencies, a `Dockerfile` on a pinned base, and its declaration (`service.json`).
 
 | Route | What it does |
 | --- | --- |

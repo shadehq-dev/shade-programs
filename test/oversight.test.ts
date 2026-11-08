@@ -10,7 +10,7 @@ import { Store } from '../src/store.js'
 import { recordingDocker } from './testing/docker.js'
 
 async function setup(now = '2026-11-04T10:00:00.000Z') {
-  const dir = await mkdtemp(join(tmpdir(), 'shade-host-oversight-'))
+  const dir = await mkdtemp(join(tmpdir(), 'shade-services-oversight-'))
   const docker = recordingDocker()
   let clock = Date.parse(now)
   const recorder = new Recorder({ runtime: docker.runtime, dir, keepDays: 14, services: () => [{ name: 'price-model', running: true }], now: () => new Date(clock) })
@@ -113,7 +113,7 @@ describe('the logs and metrics API', () => {
     await recorder.tick()
 
     const token = 't'.repeat(40)
-    const app = createApp({ SHADE_HOST_TOKEN: token }, manager, recorder)
+    const app = createApp({ SHADE_SERVICES_TOKEN: token }, manager, recorder)
     const get = (path: string) => app.request(path, { headers: { authorization: `Bearer ${token}` } })
     expect(await (await get('/v1/services/price-model/logs?lines=5')).json()).toEqual({ lines: ['2026-11-04T09:00:00.000Z stdout hello'] })
     expect((await get('/v1/services/price-model/logs?since=yesterday')).status).toBe(422)
