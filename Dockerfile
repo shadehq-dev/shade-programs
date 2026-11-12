@@ -1,7 +1,7 @@
 # shade-services' image (decision 0024): its API, built from TypeScript, run as the unprivileged node user.
 # The same pinned base as SHADE's image. It drives Docker with the `docker` command, copied from Docker's own image;
 # give it the socket and the socket's group (README).
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS build
+FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 # Node 26's image has no corepack: pnpm comes from npm, at the version in package.json's `packageManager`.
@@ -12,7 +12,7 @@ RUN pnpm build && pnpm prune --prod
 
 FROM docker:29.9.3-cli@sha256:4d742ab934c2149b628bf26369ac3ec51cb91e2e28fe6722a0e86a6d6efc4bd5 AS docker
 
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS runtime
+FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
 ENV NODE_ENV=production
 ENV SHADE_SERVICES_DATA=/data
 # The base's own packages get Debian's security fixes released since the digest above (Trivy fails the image on
