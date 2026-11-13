@@ -2,7 +2,7 @@
 # node user. The same pinned base as shade-services' own image; its Debian packages get the security fixes released
 # since that digest (the host's Trivy scan refuses fixable high or critical findings), and npm and yarn go (corepack
 # too, before Node 25), since nothing here runs them.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
+FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
 ENV NODE_ENV=production
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
