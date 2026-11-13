@@ -9,7 +9,7 @@ import { HostError } from './errors.js'
 import type { ServiceManager } from './services.js'
 
 /*
- * The host's API (decision 0024; plan step H1), reached only by its SHADE instance:
+ * The host's API (decision 0002 point 14; plan step H1), reached only by its SHADE instance:
  * - `GET /health`: whether it answers, for the container's health check; no token.
  * - `POST /v1/services/check`: a `service.json` checked, its normalised form or each problem in a line; nothing runs.
  * - `POST /v1/services`: an approved declaration registered, `{ declaration, trusted }` (step H3).

@@ -1,11 +1,11 @@
 import type { ServiceDeclaration } from './declaration.js'
 import { containerName, networkName, SERVICE_LABEL } from './names.js'
 
-// How a service's container is confined (decision 0024 point 6): every flag of its `docker run`, and a last check on
+// How a service's container is confined (decision 0002 point 14.6): every flag of its `docker run`, and a last check on
 // them, whatever built the arguments.
 
 /**
- * The arguments of `docker run` for a service: confined as decision 0024 point 6 says. Exported for the tests, which
+ * The arguments of `docker run` for a service: confined as decision 0002 point 14.6 says. Exported for the tests, which
  * check every flag.
  */
 export function runArgs(declaration: ServiceDeclaration, options: { gvisor: boolean, storageLimit: boolean, env?: readonly string[], network?: string }): string[] {

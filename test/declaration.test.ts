@@ -10,7 +10,7 @@ const declaration = {
   capabilities: { network: { hosts: ['api.example.com'] }, uses: ['collections.products.read'] }
 }
 
-describe('a service\'s declaration (decision 0024)', () => {
+describe('a service\'s declaration (decision 0002 point 14)', () => {
   it('takes a pinned image with its limits and capabilities, and fills in defaults', () => {
     expect(checkDeclaration(declaration)).toEqual({ ok: true, declaration: { ...declaration, limits: { ...declaration.limits, pids: 256 }, ports: [] } })
   })

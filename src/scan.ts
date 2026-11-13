@@ -1,7 +1,7 @@
 import { lastLine, type CommandResult, type ContainerRuntime } from './runtime.js'
 import type { Finding } from './store.js'
 
-// The image scan (decision 0024 point 6): Trivy, run as a container that gets the image on its input, never the Docker
+// The image scan (decision 0002 point 14.6): Trivy, run as a container that gets the image on its input, never the Docker
 // socket. A high or critical finding with a fix refuses the start, with the findings.
 
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */

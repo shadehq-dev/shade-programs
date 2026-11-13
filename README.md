@@ -1,7 +1,7 @@
 # shade-services
 
 A host for a SHADE instance's own services: the client's code in any language, as containers, approved and watched
-from SHADE's admin (SHADE's decision 0024). One host serves one instance, so one client's code never shares a host
+from SHADE's admin (SHADE's decision 0002 point 14). One host serves one instance, so one client's code never shares a host
 with another's. SHADE never needs it: an instance without a host runs as before.
 
 **Pre-release.** This repository is being built in steps (SHADE's docs: *Project → Plans → shade-services plan*):

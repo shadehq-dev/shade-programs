@@ -10,7 +10,7 @@ import { scanFailure, scanImage } from './scan.js'
 import type { Finding, ServiceRecord, Store } from './store.js'
 
 /*
- * Running services (decision 0024 points 6 and 7; plan step H3). Starting one:
+ * Running services (decision 0002 points 14.6 and 14.7; plan step H3). Starting one:
  * 1. pull its image by digest, and check that what Docker holds has that digest;
  * 2. scan it with Trivy, run as a container that gets the image on its input (never the Docker socket): a high or
  *    critical finding with a fix refuses the start, with the findings;
@@ -161,7 +161,7 @@ export class ServiceManager {
   }
 
   /**
-   * Registers an approved declaration (SHADE's admin approved it: decision 0024 point 4). A stopped or failed service
+   * Registers an approved declaration (SHADE's admin approved it: decision 0002 point 14.4). A stopped or failed service
    * takes the new declaration; one that runs or is starting must be stopped first.
    */
   async register(declaration: ServiceDeclaration, trusted: boolean) {

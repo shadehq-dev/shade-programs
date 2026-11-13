@@ -2,7 +2,7 @@ import * as z from 'zod'
 
 /*
  * The host's settings, from the environment: the only place that reads it. The host serves one SHADE instance
- * (decision 0024 point 2), which calls it with the token both share.
+ * (decision 0002 point 14.2), which calls it with the token both share.
  */
 const Env = z.object({
   /** The token the host's SHADE instance sends (`Authorization: Bearer …`): at least 32 characters. */

@@ -46,7 +46,7 @@ const call = (input: unknown) => ServiceCall.parse(input)
 const base64 = (text: string) => Buffer.from(text).toString('base64')
 const text = (body: string) => Buffer.from(body, 'base64').toString('utf8')
 
-describe('a call to a service (decision 0024 point 5)', () => {
+describe('a call to a service (decision 0002 point 14.5)', () => {
   it('goes to the running service\'s declared port on its own network, and answers what it said', async () => {
     const { at, lines } = target()
     const { fetchImpl, asked } = fakeFetch(() => new Response('{"price":12}', { status: 201, headers: { 'content-type': 'application/json', 'set-cookie': 'a=b', 'x-internal': 'yes', 'etag': '"1"' } }))

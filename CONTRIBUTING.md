@@ -15,7 +15,7 @@ A change to SHADE itself (its admin's services screens, the tokens it issues) be
 ## Pull requests
 
 Pull requests are welcome. For a larger change, open an issue first, so we can agree on the approach before you put
-time into it. The host's design is in SHADE's decision 0024 (`docs/decisions/` in `shadehq-dev/shade`): read it before
+time into it. The host's design is in SHADE's decision 0002 point 14 (`docs/decisions/` in `shadehq-dev/shade`): read it before
 proposing a change of direction.
 
 ### Sign off your commits

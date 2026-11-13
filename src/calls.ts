@@ -3,7 +3,7 @@ import type { ServiceDeclaration } from './declaration.js'
 import { HostError } from './errors.js'
 
 /*
- * SHADE calling a service (decision 0024 points 5 and 8; plan step H5): the one sanctioned way in. SHADE never calls a
+ * SHADE calling a service (decision 0002 points 14.5 and 14.8; plan step H5): the one sanctioned way in. SHADE never calls a
  * service by a plain address (its `pluginFetch` refuses private ones); it asks the host, which forwards the call:
  * - only to a running service, on a port its declaration lists, at the address its container has on its own network
  *   (`ServiceManager.address`): never anywhere else;
