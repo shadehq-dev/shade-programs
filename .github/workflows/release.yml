@@ -26,7 +26,7 @@ jobs:
     env:
       IMAGE: ghcr.io/shadehq-dev/shade-services
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: The tag matches package.json
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -35,8 +35,8 @@ jobs:
             exit 1
           fi
           echo "VERSION=${version}" >> "$GITHUB_ENV"
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
