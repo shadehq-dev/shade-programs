@@ -1,0 +1,4 @@
+# Which dependencies may run their install scripts (pnpm 11 and later; pnpm 12 stops on any it is not told about).
+# esbuild's binary comes as an optional dependency of its own: its script was never run.
+allowBuilds:
+  esbuild: false
