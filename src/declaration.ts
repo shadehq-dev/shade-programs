@@ -1,7 +1,7 @@
 import * as z from 'zod'
 
 /*
- * A service's declaration, `service.json` (decision 0024 point 4): what one of the client's programs is and what it
+ * A service's declaration, `service.json` (decision 0002 point 14.4): what one of the client's programs is and what it
  * needs. It uses the words of SHADE's capabilities declaration (decision 0008): the hosts it calls (`network`), the
  * SHADE actions it uses (`uses`) and the personal data it keeps (`personalData`). An admin approves it in SHADE's admin
  * before anything runs.
@@ -22,7 +22,7 @@ const PublicHost = z.string().max(253)
   .regex(/^(?!-)[a-z0-9-]{1,63}(?:\.(?!-)[a-z0-9-]{1,63})+$/, 'Use a host name such as api.example.com')
   .refine(host => !/\.\d+$/.test(host) && !/\.(?:local|localhost|internal|lan|home\.arpa)$/.test(host), 'Use a public host name, not an address or a local name')
 
-/** A SHADE action the service's token may perform (decision 0024 point 5): `collections.posts.read`. */
+/** A SHADE action the service's token may perform (decision 0002 point 14.5): `collections.posts.read`. */
 const Action = z.string().regex(/^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/, 'Use an action\'s name, such as collections.posts.read').max(200)
 
 export const ServiceDeclaration = z.strictObject({
