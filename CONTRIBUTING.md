@@ -1,6 +1,6 @@
 # Contributing to shade-services
 
-Thanks for helping. shade-services is the host for a SHADE instance's own services: a separate program beside SHADE, not
+Thanks for helping. shade-services is the host for a SHADE instance's own programs: a separate project beside SHADE, not
 a plugin. What it does and how to run it is in the [README](README.md).
 
 ## Issues
@@ -9,7 +9,7 @@ Please open an issue for a bug, a question about how something works, or an idea
 it, the version or commit you used, and the Docker version on the machine help most. Search the existing issues
 first.
 
-A change to SHADE itself (its admin's services screens, the tokens it issues) belongs in
+A change to SHADE itself (its admin's programs screens, the tokens it issues) belongs in
 [`shadehq-dev/shade`](https://github.com/shadehq-dev/shade).
 
 ## Pull requests
@@ -49,8 +49,8 @@ pnpm test         # the tests use a fake Docker
 pnpm build
 ```
 
-With Docker on the machine, `SHADE_SERVICES_DOCKER_TESTS=1 pnpm test` also runs a real service. Run it for a change to
-how services are started, limited or networked.
+With Docker on the machine, `SHADE_PROGRAMS_DOCKER_TESTS=1 pnpm test` also runs a real program. Run it for a change to
+how programs are started, limited or networked.
 
 ### How a change is put together
 

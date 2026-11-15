@@ -1,6 +1,6 @@
 # shade-services
 
-A host for a SHADE instance's own services, as containers, approved and watched from SHADE's admin (SHADE's decision 0002 point 14). `README.md` describes what it does and how to run it.
+A host for a SHADE instance's own programs, as containers, approved and watched from SHADE's admin (SHADE's decision 0002 point 14). `README.md` describes what it does and how to run it.
 
 Every change in this repo follows the engineering principles in `engineering-principles.md`: @engineering-principles.md
 

@@ -1,5 +1,5 @@
 /*
- * Ported from SHADE's shade/kernel/internal-networks.ts, so a service's outgoing calls follow the same rule as a
+ * Ported from SHADE's shade/kernel/internal-networks.ts, so a program's outgoing calls follow the same rule as a
  * plugin's: only the public internet. Keep the two the same.
  */
 
@@ -8,7 +8,7 @@
  * is not the public internet. Wider than INTERNAL_NETWORKS (which says who our proxies are): it adds carrier-grade NAT,
  * "this network", multicast and the reserved ranges, and for IPv6 the forms that carry an IPv4 address inside
  * (`::ffff:127.0.0.1`, written `::ffff:7f00:1` too, NAT64 and 6to4), which are judged by that IPv4 address. Cloud
- * metadata services sit inside these ranges (169.254.169.254, fd00:ec2::254, 100.100.100.200).
+ * metadata programs sit inside these ranges (169.254.169.254, fd00:ec2::254, 100.100.100.200).
  */
 
 /** IPv4 ranges that are not the public internet, as [first address, prefix length]. */
@@ -17,7 +17,7 @@ const NON_PUBLIC_V4: readonly (readonly [string, number])[] = [
   ['10.0.0.0', 8],
   ['100.64.0.0', 10], // carrier-grade NAT (and Alibaba's metadata, 100.100.100.200)
   ['127.0.0.0', 8],
-  ['169.254.0.0', 16], // link-local: the cloud metadata service, 169.254.169.254
+  ['169.254.0.0', 16], // link-local: the cloud metadata program, 169.254.169.254
   ['172.16.0.0', 12],
   ['192.0.0.0', 24], // IETF protocol assignments
   ['192.168.0.0', 16],

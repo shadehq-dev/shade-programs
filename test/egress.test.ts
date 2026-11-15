@@ -29,7 +29,7 @@ beforeAll(async () => {
   echoPort = (echo.address() as { port: number }).port
   proxy = new EgressProxy({
     grantOf: name => (name === 'price-model' ? { token, hosts: [...Object.keys(DNS), 'gone.example.com'] } : undefined),
-    onDecision: (service, line) => decisions.push(`${service ?? '-'}: ${line}`),
+    onDecision: (program, line) => decisions.push(`${program ?? '-'}: ${line}`),
     resolve: async (host) => {
       const answer = DNS[host]
       if (!answer) throw new Error('ENOTFOUND')
@@ -94,7 +94,7 @@ describe('the egress proxy (decision 0002 point 14.7)', () => {
     expect((await tunnel('[::1]:443')).status).toBe(403)
     expect((await tunnel('api.example.com')).status).toBe(403)
     expect(dialed).toEqual([])
-    expect(decisions).toContain('price-model: egress refused other.example.com:443: this host is not in the service\'s declaration')
+    expect(decisions).toContain('price-model: egress refused other.example.com:443: this host is not in the program\'s declaration')
   })
 
   it('refuses a declared host whose DNS answers a private, loopback or metadata address', async () => {
@@ -112,7 +112,7 @@ describe('the egress proxy (decision 0002 point 14.7)', () => {
     expect((await tunnel('empty.example.com:443')).status).toBe(502)
   })
 
-  it('takes only a running service\'s own token', async () => {
+  it('takes only a running program\'s own token', async () => {
     const none = await ask('CONNECT api.example.com:443 HTTP/1.1\r\nHost: api.example.com:443\r\n\r\n')
     expect(none.status).toBe(407)
     expect(none.text).toContain('Proxy-Authenticate: Basic')
@@ -128,7 +128,7 @@ describe('the egress proxy (decision 0002 point 14.7)', () => {
   })
 })
 
-describe('the egress proxy and the service\'s own SHADE instance (step H6)', () => {
+describe('the egress proxy and the program\'s own SHADE instance (step H6)', () => {
   let api: HttpServer
   let apiPort: number
   let echoServer: Server
@@ -137,12 +137,12 @@ describe('the egress proxy and the service\'s own SHADE instance (step H6)', () 
   const lines: string[] = []
   const proxies: EgressProxy[] = []
 
-  /** A proxy for a service `shop`, with SHADE's API at `apiOrigin`; every dial goes to the local stand-ins. */
+  /** A proxy for a program `shop`, with SHADE's API at `apiOrigin`; every dial goes to the local stand-ins. */
   async function proxyFor(apiOrigin: string, dialTo: () => number) {
     const egress = new EgressProxy({
       apiOrigin,
       grantOf: name => (name === 'shop' ? { token, hosts: ['api.example.com'] } : undefined),
-      onDecision: (service, line) => lines.push(`${service ?? '-'}: ${line}`),
+      onDecision: (program, line) => lines.push(`${program ?? '-'}: ${line}`),
       resolve: async host => (host === 'api.example.com' ? [PUBLIC] : ['10.0.0.9']),
       dial: (address, port) => {
         dialed.push(`${address}:${port}`)
@@ -227,7 +227,7 @@ describe('the egress proxy and the service\'s own SHADE instance (step H6)', () 
     expect(lines.join('\n')).not.toContain('secret=1')
   })
 
-  it('still needs the service\'s token, and refuses plain HTTP to any other origin', async () => {
+  it('still needs the program\'s token, and refuses plain HTTP to any other origin', async () => {
     const port = await proxyFor('http://shade-api:3000', () => apiPort)
     seen.length = 0
     const noToken = await raw(port, 'GET http://shade-api:3000/api/v1/content/site HTTP/1.1\r\nHost: shade-api:3000\r\nConnection: close\r\n\r\n')

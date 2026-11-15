@@ -1,8 +1,8 @@
 {
-  "name": "@shadestack/services",
+  "name": "@shadestack/programs",
   "version": "0.1.0",
   "private": true,
-  "description": "A host for a SHADE instance's own services: client code in any language, as containers, approved and watched from SHADE's admin.",
+  "description": "A host for a SHADE instance's own programs: client code in any language, as containers, approved and watched from SHADE's admin.",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.18.0",

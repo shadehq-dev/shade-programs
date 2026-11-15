@@ -10,7 +10,7 @@ const declaration = {
   capabilities: { network: { hosts: ['api.example.com'] }, uses: ['collections.products.read'] }
 }
 
-describe('a service\'s declaration (decision 0002 point 14)', () => {
+describe('a program\'s declaration (decision 0002 point 14)', () => {
   it('takes a pinned image with its limits and capabilities, and fills in defaults', () => {
     expect(checkDeclaration(declaration)).toEqual({ ok: true, declaration: { ...declaration, limits: { ...declaration.limits, pids: 256 }, ports: [] } })
   })
@@ -24,6 +24,6 @@ describe('a service\'s declaration (decision 0002 point 14)', () => {
     expect(problems({ ...declaration, limits: { cpus: 64, memoryMb: 512, diskMb: 1024 } })[0]).toMatch(/^limits\.cpus:/)
     expect(problems({ ...declaration, ports: [8080, 8080] })).toEqual(['ports: 8080 listed twice'])
     expect(problems({ ...declaration, ports: [80] })[0]).toMatch(/^ports\.0:/)
-    expect(problems({ ...declaration, capabilities: { personalData: { purpose: 'Quotes', kept: 'person' } } })).toEqual(['ports: a service that keeps personal data serves a port, where it answers find and erase'])
+    expect(problems({ ...declaration, capabilities: { personalData: { purpose: 'Quotes', kept: 'person' } } })).toEqual(['ports: a program that keeps personal data serves a port, where it answers find and erase'])
   })
 })

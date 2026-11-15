@@ -32,7 +32,7 @@ export function fakeDocker(handlers: Record<string, Handler> = {}) {
       switch (kind) {
         case 'info': return ok(JSON.stringify({ Runtimes: { runc: {}, runsc: {} }, Driver: 'overlay2', DriverStatus: [['Backing Filesystem', 'extfs']] }))
         case 'image inspect': return ok(`${JSON.stringify([IMAGE])}\n`)
-        // The network is new; once made, its gateway is where the service reaches the egress.
+        // The network is new; once made, its gateway is where the program reaches the egress.
         case 'network inspect': return args.includes('{{.Internal}}') ? failed('Error: No such network') : ok('172.30.0.1\n')
         case 'inspect': return failed('Error: No such object')
         case 'wait': return new Promise(resolve => waiting.push(code => resolve(ok(`${code}\n`))))

@@ -2,15 +2,15 @@ import { randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 import { backoffDelay, BACKOFF_MAX_MS } from './backoff.js'
 import { runArgs } from './confinement.js'
-import type { ServiceDeclaration } from './declaration.js'
+import type { ProgramDeclaration } from './declaration.js'
 import { HostError } from './errors.js'
-import { containerName, networkName, SERVICE_LABEL } from './names.js'
+import { containerName, networkName, PROGRAM_LABEL } from './names.js'
 import { COMMAND_TIMEOUT_MS, lastLine, type ContainerRuntime } from './runtime.js'
 import { scanFailure, scanImage } from './scan.js'
-import type { Finding, ServiceRecord, Store } from './store.js'
+import type { Finding, ProgramRecord, Store } from './store.js'
 
 /*
- * Running services (decision 0002 points 14.6 and 14.7; plan step H3). Starting one:
+ * Running programs (decision 0002 points 14.6 and 14.7; plan step H3). Starting one:
  * 1. pull its image by digest, and check that what Docker holds has that digest;
  * 2. scan it with Trivy, run as a container that gets the image on its input (never the Docker socket): a high or
  *    critical finding with a fix refuses the start, with the findings;
@@ -18,15 +18,15 @@ import type { Finding, ServiceRecord, Store } from './store.js'
  *    and a network of its own with no way out; an untrusted one under gVisor (`runsc`).
  * When it stops on its own it is started again after a backoff (1 s doubling to 5 min, with jitter), and after too
  * many restarts in a row it is marked failed.
- * Its only way out is the host's egress proxy (step H4, egress.ts): the host joins the service's network as
- * `shade-egress`, and the service gets HTTPS_PROXY with its name and a token of its own.
+ * Its only way out is the host's egress proxy (step H4, egress.ts): the host joins the program's network as
+ * `shade-egress`, and the program gets HTTPS_PROXY with its name and a token of its own.
  * It reaches its SHADE instance's API (step H6) with `SHADE_API_URL` and `SHADE_TOKEN`: the token SHADE issues on every
  * start (`start(name, token)`), kept in the host's state so a restart keeps using it. Secrets never go on a `docker`
  * command line: the container gets `--env NAME` without a value, and the value is in the `docker` command's own
  * environment, so neither the process list nor the host's logs show it.
  */
 
-/** The host's name on each service's network, where the egress proxy listens. */
+/** The host's name on each program's network, where the egress proxy listens. */
 const EGRESS_ALIAS = 'shade-egress'
 
 const PULL_TIMEOUT_MS = 30 * 60_000
@@ -34,20 +34,20 @@ const PULL_TIMEOUT_MS = 30 * 60_000
 export interface ManagerOptions {
   runtime: ContainerRuntime
   store: Store
-  /** `on`: untrusted services run under gVisor and never start without it. `off`: in plain containers (development). */
+  /** `on`: untrusted programs run under gVisor and never start without it. `off`: in plain containers (development). */
   gvisor: 'on' | 'off'
   /** `auto`: a storage limit where Docker's storage driver allows one; `on`: always; `off`: never. */
   storageLimit: 'auto' | 'on' | 'off'
-  /** Restarts in a row before a service is marked failed. */
+  /** Restarts in a row before a program is marked failed. */
   maxRestarts: number
-  /** The SHADE instance's API as the services reach it (`SHADE_API_URL`), given to each service. */
+  /** The SHADE instance's API as the programs reach it (`SHADE_API_URL`), given to each program. */
   apiUrl: string
   /** The egress proxy's port. */
   egressPort: number
-  /** The host's own container, joined to each service's network for the egress. Unset: the network's gateway. */
+  /** The host's own container, joined to each program's network for the egress. Unset: the network's gateway. */
   hostContainer?: string | undefined
-  /** Where the host's own lines about a service go; it also copies the log before the container is replaced. */
-  recorder?: { note: (service: string, text: string) => Promise<void>, collect: (service: string) => Promise<void> }
+  /** Where the host's own lines about a program go; it also copies the log before the container is replaced. */
+  recorder?: { note: (program: string, text: string) => Promise<void>, collect: (program: string) => Promise<void> }
   random?: () => number
   now?: () => Date
 }
@@ -59,7 +59,7 @@ interface DockerInfo {
   backingFilesystem: string | undefined
 }
 
-/** What the host knows of a service in this process only. */
+/** What the host knows of a program in this process only. */
 interface Live {
   /** Raised by every start and stop: work of an older generation stops where it is. */
   generation: number
@@ -72,8 +72,8 @@ interface Live {
   work?: Promise<void>
 }
 
-/** A service as the API shows it. */
-function serviceView(record: ServiceRecord, gvisor: 'on' | 'off') {
+/** A program as the API shows it. */
+function programView(record: ProgramRecord, gvisor: 'on' | 'off') {
   return {
     name: record.declaration.name,
     image: record.declaration.image,
@@ -90,13 +90,13 @@ function serviceView(record: ServiceRecord, gvisor: 'on' | 'off') {
   }
 }
 
-/** The proxy settings a service gets: its name and token, to the host's egress. Most HTTP clients read these. */
+/** The proxy settings a program gets: its name and token, to the host's egress. Most HTTP clients read these. */
 function proxyEnv(name: string, token: string, address: string): Record<string, string> {
   const url = `http://${name}:${token}@${address}`
   return { HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url }
 }
 
-export class ServiceManager {
+export class ProgramManager {
   private readonly live = new Map<string, Live>()
   private info: Promise<DockerInfo> | undefined
   private readonly random: () => number
@@ -120,60 +120,60 @@ export class ServiceManager {
     return live
   }
 
-  private recordOf(name: string): ServiceRecord {
-    const record = this.options.store.services.get(name)
-    if (!record) throw new HostError('NOT_FOUND', `No service is registered as ${name}`)
+  private recordOf(name: string): ProgramRecord {
+    const record = this.options.store.programs.get(name)
+    if (!record) throw new HostError('NOT_FOUND', `No program is registered as ${name}`)
     return record
   }
 
-  /** A service as the API shows it. */
+  /** A program as the API shows it. */
   view(name: string) {
-    return serviceView(this.recordOf(name), this.options.gvisor)
+    return programView(this.recordOf(name), this.options.gvisor)
   }
 
-  /** A registered service's approved declaration (step H5: what a call may reach). */
-  declarationOf(name: string): ServiceDeclaration {
+  /** A registered program's approved declaration (step H5: what a call may reach). */
+  declarationOf(name: string): ProgramDeclaration {
     return this.recordOf(name).declaration
   }
 
   list() {
-    return [...this.options.store.services.values()].map(record => serviceView(record, this.options.gvisor))
+    return [...this.options.store.programs.values()].map(record => programView(record, this.options.gvisor))
   }
 
-  /** A line of the host's own in the service's log; a failure to write it never stops the work. */
+  /** A line of the host's own in the program's log; a failure to write it never stops the work. */
   private note(name: string, text: string): Promise<void> {
     return this.options.recorder?.note(name, text).catch(() => {}) ?? Promise.resolve()
   }
 
-  /** What the egress proxy lets a service do: only while it runs, with its token and declared hosts. */
+  /** What the egress proxy lets a program do: only while it runs, with its token and declared hosts. */
   egressGrant(name: string): { token: string, hosts: readonly string[] } | undefined {
-    const record = this.options.store.services.get(name)
+    const record = this.options.store.programs.get(name)
     if (!record?.egressToken || !['running', 'restarting'].includes(record.status)) return undefined
     return { token: record.egressToken, hosts: record.declaration.capabilities.network?.hosts ?? [] }
   }
 
-  private async update(record: ServiceRecord, change: Partial<ServiceRecord>): Promise<void> {
+  private async update(record: ProgramRecord, change: Partial<ProgramRecord>): Promise<void> {
     Object.assign(record, change)
-    for (const key of Object.keys(change) as (keyof ServiceRecord)[]) {
+    for (const key of Object.keys(change) as (keyof ProgramRecord)[]) {
       if (change[key] === undefined) delete record[key]
     }
     await this.options.store.save()
   }
 
   /**
-   * Registers an approved declaration (SHADE's admin approved it: decision 0002 point 14.4). A stopped or failed service
+   * Registers an approved declaration (SHADE's admin approved it: decision 0002 point 14.4). A stopped or failed program
    * takes the new declaration; one that runs or is starting must be stopped first.
    */
-  async register(declaration: ServiceDeclaration, trusted: boolean) {
-    const existing = this.options.store.services.get(declaration.name)
+  async register(declaration: ProgramDeclaration, trusted: boolean) {
+    const existing = this.options.store.programs.get(declaration.name)
     if (existing && !['stopped', 'failed'].includes(existing.status)) throw new HostError('CONFLICT', `${declaration.name} is ${existing.status}: stop it before registering it again`)
-    const record: ServiceRecord = { declaration, trusted, approvedAt: this.now().toISOString(), desired: 'stopped', status: 'stopped', restarts: 0, egressToken: randomBytes(24).toString('hex') }
-    this.options.store.services.set(declaration.name, record)
+    const record: ProgramRecord = { declaration, trusted, approvedAt: this.now().toISOString(), desired: 'stopped', status: 'stopped', restarts: 0, egressToken: randomBytes(24).toString('hex') }
+    this.options.store.programs.set(declaration.name, record)
     await this.options.store.save()
-    return serviceView(record, this.options.gvisor)
+    return programView(record, this.options.gvisor)
   }
 
-  /** Starts a service: the answer comes at once, the pull, scan and run go on (follow them with `view`). */
+  /** Starts a program: the answer comes at once, the pull, scan and run go on (follow them with `view`). */
   async start(name: string, shadeToken: string) {
     const record = this.recordOf(name)
     if (['pulling', 'scanning', 'running', 'restarting'].includes(record.status)) throw new HostError('CONFLICT', `${name} is already ${record.status}`)
@@ -181,10 +181,10 @@ export class ServiceManager {
     const generation = ++live.generation
     await this.update(record, { desired: 'running', status: 'pulling', error: undefined, findings: undefined, restarts: 0, lastExitCode: undefined, shadeToken })
     live.work = this.launch(record, generation).catch(error => this.fail(record, generation, `The start stopped: ${(error as Error).message}`))
-    return serviceView(record, this.options.gvisor)
+    return programView(record, this.options.gvisor)
   }
 
-  /** Stops a service and keeps its container, so its logs stay readable. */
+  /** Stops a program and keeps its container, so its logs stay readable. */
   async stop(name: string) {
     const record = this.recordOf(name)
     const live = this.liveOf(name)
@@ -192,12 +192,12 @@ export class ServiceManager {
     await this.update(record, { desired: 'stopped', status: 'stopped', error: undefined })
     await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     await this.note(name, 'stopped')
-    return serviceView(record, this.options.gvisor)
+    return programView(record, this.options.gvisor)
   }
 
   /**
-   * Takes a service off the host (SHADE revoked it): stops it, removes its container and its network, and forgets it.
-   * Its kept logs and metrics stay until SHADE_SERVICES_KEEP_DAYS removes them.
+   * Takes a program off the host (SHADE revoked it): stops it, removes its container and its network, and forgets it.
+   * Its kept logs and metrics stay until SHADE_PROGRAMS_KEEP_DAYS removes them.
    */
   async remove(name: string): Promise<void> {
     this.recordOf(name)
@@ -208,13 +208,13 @@ export class ServiceManager {
     if (this.options.hostContainer) await this.runtime.docker(['network', 'disconnect', '--force', networkName(name), this.options.hostContainer], { timeoutMs: COMMAND_TIMEOUT_MS })
     await this.runtime.docker(['network', 'rm', networkName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     this.live.delete(name)
-    this.options.store.services.delete(name)
+    this.options.store.programs.delete(name)
     await this.options.store.save()
     await this.note(name, 'removed: SHADE revoked it')
   }
 
   /**
-   * Where the host reaches a running service (step H5): its container's address on its own network, as Docker gives
+   * Where the host reaches a running program (step H5): its container's address on its own network, as Docker gives
    * it, never a name another container could answer to. CONFLICT unless it runs; read again after every (re)start.
    */
   async address(name: string): Promise<string> {
@@ -234,7 +234,7 @@ export class ServiceManager {
     return ip
   }
 
-  /** A line of the host's own in the service's log, for the calls it forwards (step H5). */
+  /** A line of the host's own in the program's log, for the calls it forwards (step H5). */
   noteCall(name: string, text: string): Promise<void> {
     return this.note(name, text)
   }
@@ -250,7 +250,7 @@ export class ServiceManager {
 
   /** After the host itself starts: follows what still runs and starts again what should run. */
   async resume(): Promise<void> {
-    for (const record of this.options.store.services.values()) {
+    for (const record of this.options.store.programs.values()) {
       if (record.desired !== 'running') {
         if (record.status !== 'failed' && record.status !== 'stopped') await this.update(record, { status: 'stopped' })
         continue
@@ -274,7 +274,7 @@ export class ServiceManager {
     for (const live of this.live.values()) this.cancel(live)
   }
 
-  /** Makes the service's current work stale and ends its backoff's wait. */
+  /** Makes the program's current work stale and ends its backoff's wait. */
   private cancel(live: Live): void {
     live.generation++
     if (live.timer) clearTimeout(live.timer)
@@ -287,7 +287,7 @@ export class ServiceManager {
     return this.liveOf(name).generation !== generation
   }
 
-  private async fail(record: ServiceRecord, generation: number, error: string, findings?: Finding[]): Promise<void> {
+  private async fail(record: ProgramRecord, generation: number, error: string, findings?: Finding[]): Promise<void> {
     if (this.stale(record.declaration.name, generation)) return
     await this.update(record, { desired: 'stopped', status: 'failed', error, ...(findings ? { findings } : {}) })
     await this.note(record.declaration.name, `failed: ${error}`)
@@ -317,11 +317,11 @@ export class ServiceManager {
   }
 
   /** Pull, check, scan, run. Each step checks that no stop or newer start came in between. */
-  private async launch(record: ServiceRecord, generation: number): Promise<void> {
+  private async launch(record: ProgramRecord, generation: number): Promise<void> {
     const { name, image } = record.declaration
     const gvisor = !record.trusted && this.options.gvisor === 'on'
     if (gvisor && !(await this.dockerInfo()).runtimes.includes('runsc')) {
-      return this.fail(record, generation, 'An untrusted service runs under gVisor, and Docker has no runsc runtime: install gVisor, or approve the service as trusted')
+      return this.fail(record, generation, 'An untrusted program runs under gVisor, and Docker has no runsc runtime: install gVisor, or approve the program as trusted')
     }
 
     const pulled = await this.runtime.docker(['pull', image], { timeoutMs: PULL_TIMEOUT_MS })
@@ -350,7 +350,7 @@ export class ServiceManager {
     const proxy = await this.egressAddress(name)
     if (!proxy.ok) return this.fail(record, generation, proxy.error)
     record.egressToken ??= randomBytes(24).toString('hex')
-    if (!record.shadeToken) return this.fail(record, generation, 'It has no token for SHADE: start it from the Services screen in SHADE')
+    if (!record.shadeToken) return this.fail(record, generation, 'It has no token for SHADE: start it from the Programs screen in SHADE')
     const env: Record<string, string> = {
       SHADE_API_URL: this.options.apiUrl.replace(/\/+$/, ''),
       SHADE_TOKEN: record.shadeToken,
@@ -373,8 +373,8 @@ export class ServiceManager {
   }
 
   /**
-   * Where the service reaches the egress proxy: the host's own container joined to its network as `shade-egress`, or,
-   * when the host does not run in a container, the network's gateway. A service that declares hosts and cannot reach
+   * Where the program reaches the egress proxy: the host's own container joined to its network as `shade-egress`, or,
+   * when the host does not run in a container, the network's gateway. A program that declares hosts and cannot reach
    * the proxy does not start.
    */
   private async egressAddress(name: string): Promise<{ ok: true, host?: string } | { ok: false, error: string }> {
@@ -382,26 +382,26 @@ export class ServiceManager {
     const hosts = this.recordOf(name).declaration.capabilities.network?.hosts ?? []
     if (this.options.hostContainer) {
       const joined = await this.runtime.docker(['network', 'connect', '--alias', EGRESS_ALIAS, network, this.options.hostContainer], { timeoutMs: COMMAND_TIMEOUT_MS })
-      if (joined.code !== 0 && !/already exists|already attached/i.test(joined.stderr)) return { ok: false, error: `The host could not join the service's network: ${lastLine(joined.stderr)}` }
+      if (joined.code !== 0 && !/already exists|already attached/i.test(joined.stderr)) return { ok: false, error: `The host could not join the program's network: ${lastLine(joined.stderr)}` }
       return { ok: true, host: EGRESS_ALIAS }
     }
     const gateway = await this.runtime.docker(['network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Gateway}}{{end}}', network], { timeoutMs: COMMAND_TIMEOUT_MS })
     const address = gateway.code === 0 ? gateway.stdout.trim() : ''
     if (address) return { ok: true, host: address.includes(':') ? `[${address}]` : address }
-    return hosts.length ? { ok: false, error: 'The service declares hosts, and its network has no way to the egress proxy: set SHADE_SERVICES_CONTAINER' } : { ok: true }
+    return hosts.length ? { ok: false, error: 'The program declares hosts, and its network has no way to the egress proxy: set SHADE_PROGRAMS_CONTAINER' } : { ok: true }
   }
 
-  /** The service's own network, internal (no way out), made once. An error message when it cannot be used. */
+  /** The program's own network, internal (no way out), made once. An error message when it cannot be used. */
   private async ensureNetwork(name: string): Promise<string | undefined> {
     const network = networkName(name)
     const found = await this.runtime.docker(['network', 'inspect', '--format', '{{.Internal}}', network], { timeoutMs: COMMAND_TIMEOUT_MS })
     if (found.code === 0) return found.stdout.trim() === 'true' ? undefined : `The network ${network} exists and is not internal: remove it`
-    const made = await this.runtime.docker(['network', 'create', '--internal', '--label', `${SERVICE_LABEL}=${name}`, network], { timeoutMs: COMMAND_TIMEOUT_MS })
+    const made = await this.runtime.docker(['network', 'create', '--internal', '--label', `${PROGRAM_LABEL}=${name}`, network], { timeoutMs: COMMAND_TIMEOUT_MS })
     return made.code === 0 ? undefined : `Its network could not be made: ${lastLine(made.stderr)}`
   }
 
   /** Waits for the container to stop, then starts it again after the backoff, or marks it failed. */
-  private async watch(record: ServiceRecord, generation: number): Promise<void> {
+  private async watch(record: ProgramRecord, generation: number): Promise<void> {
     const name = record.declaration.name
     const waited = await this.runtime.docker(['wait', containerName(name)])
     if (this.stale(name, generation) || record.desired !== 'running') return

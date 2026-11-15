@@ -19,13 +19,13 @@ published. Please give us a reasonable time to fix the issue before you disclose
 ## Scope
 
 In scope: shade-services' own code in this repository (its API, the confinement of the containers it runs, its egress
-proxy and its calls to services).
+proxy and its calls to programs).
 
 Out of scope:
 - vulnerabilities in third-party dependencies that shade-services does not make worse (please report those upstream;
   tell us too if shade-services is affected in a way that needs a change here);
 - the configuration of a particular server or deployment that runs shade-services;
-- the services a client runs on it, and SHADE itself: a hole in SHADE goes to `shadehq-dev/shade`, and SHADE's other
+- the programs a client runs on it, and SHADE itself: a hole in SHADE goes to `shadehq-dev/shade`, and SHADE's other
   repositories (the documentation, the website, the plugins) have their own;
 - denial of service by sheer volume, social engineering and physical attacks.
 

@@ -1,6 +1,6 @@
-// echo: a test service for shade-services (SHADE's decision 0002 point 14, plan step H6). Node's standard library only.
+// echo: a test program for shade-services (SHADE's decision 0002 point 14, plan step H6). Node's standard library only.
 //
-// It serves one port and shows what a service on the host can do:
+// It serves one port and shows what a program on the host can do:
 // - GET  /health                      whether it answers
 // - GET  /echo, POST /echo            the method, path and body it was sent (a call from SHADE through the host)
 // - GET  /shade                       reads SHADE's content API with its injected SHADE_API_URL and SHADE_TOKEN
@@ -20,7 +20,7 @@ const MAX_BODY_BYTES = 1024 * 1024
 const MAX_ANSWER_BYTES = 1024 * 1024
 const TIMEOUT_MS = 10_000
 
-/** The notes, by email address (lowercase). In memory: a restart forgets them, which is fine for a test service. */
+/** The notes, by email address (lowercase). In memory: a restart forgets them, which is fine for a test program. */
 const notes = new Map()
 
 /** The proxy for a target URL, from the variables the host gives (HTTP_PROXY for http, HTTPS_PROXY for https). */
@@ -63,7 +63,7 @@ function get(url, headers = {}) {
   return new Promise((resolve, reject) => {
     const done = answer => readText(answer, MAX_ANSWER_BYTES).then(text => resolve({ status: answer.statusCode, text, refusedByProxy: false }), reject)
     if (!proxy) {
-      // No proxy: a service on the host always has one, so this is for running it alone.
+      // No proxy: a program on the host always has one, so this is for running it alone.
       const request = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, { headers, timeout: TIMEOUT_MS }, done)
       request.on('timeout', () => request.destroy(new Error('timeout')))
       request.on('error', reject)
@@ -118,7 +118,7 @@ const routes = {
   'GET /shade': async () => {
     const api = process.env.SHADE_API_URL
     const token = process.env.SHADE_TOKEN
-    if (!api || !token) return [503, { error: 'SHADE_API_URL and SHADE_TOKEN are not set: the host gives them when SHADE starts the service' }]
+    if (!api || !token) return [503, { error: 'SHADE_API_URL and SHADE_TOKEN are not set: the host gives them when SHADE starts the program' }]
     const answer = await get(`${api.replace(/\/+$/, '')}/api/v1/content/site`, { authorization: `Bearer ${token}`, accept: 'application/json' })
     let summary
     try {

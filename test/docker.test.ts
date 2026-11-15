@@ -2,20 +2,20 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ServiceDeclaration } from '../src/declaration.js'
+import { ProgramDeclaration } from '../src/declaration.js'
 import { dockerCli } from '../src/runtime.js'
 import { containerName, networkName } from '../src/names.js'
-import { ServiceManager } from '../src/services.js'
+import { ProgramManager } from '../src/programs.js'
 import { Store } from '../src/store.js'
 
 /*
- * The real Docker on this machine: skipped unless SHADE_SERVICES_DOCKER_TESTS=1. It pulls busybox and Trivy, scans
+ * The real Docker on this machine: skipped unless SHADE_PROGRAMS_DOCKER_TESTS=1. It pulls busybox and Trivy, scans
  * busybox, runs it confined and checks what Docker made. Busybox's shell ends at once, so it also restarts.
- * With SHADE_SERVICES_ECHO_IMAGE (the example service, pushed and pinned: `<registry>/echo@sha256:…`), it also runs
- * the echo service and checks that its token reached it without being on any command line.
+ * With SHADE_PROGRAMS_ECHO_IMAGE (the example program, pushed and pinned: `<registry>/echo@sha256:…`), it also runs
+ * the echo program and checks that its token reached it without being on any command line.
  */
-const enabled = process.env.SHADE_SERVICES_DOCKER_TESTS === '1'
-const echoImage = process.env.SHADE_SERVICES_ECHO_IMAGE
+const enabled = process.env.SHADE_PROGRAMS_DOCKER_TESTS === '1'
+const echoImage = process.env.SHADE_PROGRAMS_ECHO_IMAGE
 const docker = dockerCli()
 const name = `it-${Date.now().toString(36)}`
 
@@ -25,10 +25,10 @@ describe.skipIf(!enabled)('with the real Docker', () => {
     await docker.docker(['network', 'rm', networkName(name)])
   })
 
-  it('pulls, scans and runs a service confined, and restarts it when it stops', async () => {
+  it('pulls, scans and runs a program confined, and restarts it when it stops', async () => {
     const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-services-it-')))
-    const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
-    await manager.register(ServiceDeclaration.parse({
+    const manager = new ProgramManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
+    await manager.register(ProgramDeclaration.parse({
       name,
       description: 'An integration test',
       image: 'busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec',
@@ -53,7 +53,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
       Tmpfs: { '/tmp': 'rw,nosuid,nodev,size=16m' }
     })
     expect(container.HostConfig.Binds ?? []).toEqual([])
-    expect(container.Config.Labels['shade-services.service']).toBe(name)
+    expect(container.Config.Labels['shade-programs.program']).toBe(name)
     expect((await docker.docker(['network', 'inspect', '--format', '{{.Internal}}', networkName(name)])).stdout.trim()).toBe('true')
 
     const restarted = Date.now() + 30_000
@@ -63,13 +63,13 @@ describe.skipIf(!enabled)('with the real Docker', () => {
     manager.close()
   }, 10 * 60_000)
 
-  it.skipIf(!echoImage)('gives the echo service its SHADE token and address, never on a command line', async () => {
+  it.skipIf(!echoImage)('gives the echo program its SHADE token and address, never on a command line', async () => {
     const echo = `${name}-echo`
     const token = `shd_${'e'.repeat(40)}`
     const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-services-it-')))
-    const manager = new ServiceManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
+    const manager = new ProgramManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
     try {
-      await manager.register(ServiceDeclaration.parse({
+      await manager.register(ProgramDeclaration.parse({
         name: echo,
         description: 'The echo example',
         image: echoImage,

@@ -1,5 +1,5 @@
 /*
- * How long to wait before starting a stopped service again: SHADE's rule (shade/kernel/backoff.ts), 1 s doubling to
+ * How long to wait before starting a stopped program again: SHADE's rule (shade/kernel/backoff.ts), 1 s doubling to
  * 5 min, with up to a fifth more as jitter so what failed together does not all start again at once.
  */
 
