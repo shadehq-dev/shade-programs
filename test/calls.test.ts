@@ -2,15 +2,15 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
-import { CALL_MAX_RESPONSE_BYTES, forwardCall, personalData, ServiceCall, type CallTarget } from '../src/calls.js'
-import { ServiceDeclaration } from '../src/declaration.js'
+import { CALL_MAX_RESPONSE_BYTES, forwardCall, personalData, ProgramCall, type CallTarget } from '../src/calls.js'
+import { ProgramDeclaration } from '../src/declaration.js'
 import type { Recorder } from '../src/oversight.js'
-import { ServiceManager } from '../src/services.js'
+import { ProgramManager } from '../src/programs.js'
 import { fakeDocker, IMAGE as image, ok } from './testing/docker.js'
 import { MemoryStore } from './testing/store.js'
 
 const SHADE_TOKEN = `shd_${'s'.repeat(40)}`
-const declaration = ServiceDeclaration.parse({
+const declaration = ProgramDeclaration.parse({
   name: 'price-model',
   description: 'Predicts prices',
   image,
@@ -19,11 +19,11 @@ const declaration = ServiceDeclaration.parse({
   capabilities: { personalData: { purpose: 'Saved quotes', kept: 'person' } }
 })
 
-/** A target with one running service at 172.30.0.5, whose log is kept in `lines`. */
-function target(service: ServiceDeclaration = declaration) {
+/** A target with one running program at 172.30.0.5, whose log is kept in `lines`. */
+function target(program: ProgramDeclaration = declaration) {
   const lines: string[] = []
   const at: CallTarget = {
-    declarationOf: () => service,
+    declarationOf: () => program,
     address: async () => '172.30.0.5',
     noteCall: async (_name, text) => {
       lines.push(text)
@@ -42,12 +42,12 @@ function fakeFetch(answer: (url: URL, init: RequestInit) => Response | Promise<R
   return { fetchImpl, asked }
 }
 
-const call = (input: unknown) => ServiceCall.parse(input)
+const call = (input: unknown) => ProgramCall.parse(input)
 const base64 = (text: string) => Buffer.from(text).toString('base64')
 const text = (body: string) => Buffer.from(body, 'base64').toString('utf8')
 
-describe('a call to a service (decision 0002 point 14.5)', () => {
-  it('goes to the running service\'s declared port on its own network, and answers what it said', async () => {
+describe('a call to a program (decision 0002 point 14.5)', () => {
+  it('goes to the running program\'s declared port on its own network, and answers what it said', async () => {
     const { at, lines } = target()
     const { fetchImpl, asked } = fakeFetch(() => new Response('{"price":12}', { status: 201, headers: { 'content-type': 'application/json', 'set-cookie': 'a=b', 'x-internal': 'yes', 'etag': '"1"' } }))
     const answer = await forwardCall(at, 'price-model', call({ method: 'POST', path: '/predict?token=secret', headers: { 'content-type': 'application/json' }, body: base64('{"size":3}') }), { fetchImpl })
@@ -67,16 +67,16 @@ describe('a call to a service (decision 0002 point 14.5)', () => {
     expect(await forwardCall(target().at, 'price-model', call({ method: 'GET', path: '/old' }), { fetchImpl })).toMatchObject({ status: 302, headers: { location: 'http://169.254.169.254/' } })
   })
 
-  it('refuses another port, a service without one, a body on GET, and anything but a plain path', async () => {
+  it('refuses another port, a program without one, a body on GET, and anything but a plain path', async () => {
     const { fetchImpl, asked } = fakeFetch(() => new Response('ok'))
     await expect(forwardCall(target().at, 'price-model', call({ method: 'GET', path: '/', port: 2375 }), { fetchImpl })).rejects.toMatchObject({ code: 'VALIDATION', message: 'price-model does not serve port 2375' })
-    await expect(forwardCall(target(ServiceDeclaration.parse({ ...declaration, ports: [], capabilities: {} })).at, 'price-model', call({ method: 'GET', path: '/' }), { fetchImpl })).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(forwardCall(target(ProgramDeclaration.parse({ ...declaration, ports: [], capabilities: {} })).at, 'price-model', call({ method: 'GET', path: '/' }), { fetchImpl })).rejects.toMatchObject({ code: 'CONFLICT' })
     await expect(forwardCall(target().at, 'price-model', call({ method: 'GET', path: '/', body: base64('x') }), { fetchImpl })).rejects.toMatchObject({ code: 'VALIDATION' })
     for (const path of ['http://example.com/', '//example.com/', 'predict', '/a/../b', '/a\\b', '/a#b', '/.well-known/shade/personal-data/erase', '/.WELL-KNOWN/shade/x']) {
-      expect(ServiceCall.safeParse({ method: 'GET', path }).success, path).toBe(false)
+      expect(ProgramCall.safeParse({ method: 'GET', path }).success, path).toBe(false)
     }
-    expect(ServiceCall.safeParse({ method: 'GET', path: '/', headers: { authorization: 'Bearer x' } }).success).toBe(false)
-    expect(ServiceCall.safeParse({ method: 'CONNECT', path: '/' }).success).toBe(false)
+    expect(ProgramCall.safeParse({ method: 'GET', path: '/', headers: { authorization: 'Bearer x' } }).success).toBe(false)
+    expect(ProgramCall.safeParse({ method: 'CONNECT', path: '/' }).success).toBe(false)
     // However it is spelled, a plain call never reaches the host's own paths.
     for (const path of ['/a/%2e%2e/.well-known/shade/personal-data/erase', '/%2Ewell-known%2Fshade%2Fpersonal-data%2Ferase']) {
       await expect(forwardCall(target().at, 'price-model', call({ method: 'POST', path }), { fetchImpl }), path).rejects.toMatchObject({ code: 'VALIDATION' })
@@ -84,7 +84,7 @@ describe('a call to a service (decision 0002 point 14.5)', () => {
     expect(asked).toEqual([])
   })
 
-  it('fails a service that cannot be reached, answers too much or not in time, and logs it', async () => {
+  it('fails a program that cannot be reached, answers too much or not in time, and logs it', async () => {
     const { at, lines } = target()
     const unreachable = fakeFetch(() => Promise.reject(new TypeError('fetch failed')))
     await expect(forwardCall(at, 'price-model', call({ method: 'GET', path: '/' }), unreachable)).rejects.toMatchObject({ code: 'BAD_GATEWAY', message: 'price-model could not be reached on port 8080' })
@@ -107,7 +107,7 @@ describe('a call to a service (decision 0002 point 14.5)', () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as AddressInfo).port
     try {
-      const at: CallTarget = { declarationOf: () => ServiceDeclaration.parse({ ...declaration, ports: [port] }), address: async () => '127.0.0.1', noteCall: async () => {} }
+      const at: CallTarget = { declarationOf: () => ProgramDeclaration.parse({ ...declaration, ports: [port] }), address: async () => '127.0.0.1', noteCall: async () => {} }
       const answer = await forwardCall(at, 'price-model', call({ method: 'PUT', path: '/items/1', headers: { 'accept-language': 'nl' }, body: base64('hello') }))
       expect(answer.status).toBe(200)
       expect(text(answer.body)).toBe('PUT /items/1 nl hello')
@@ -128,13 +128,13 @@ describe('personal data through the host (decision 0018)', () => {
     ])
   })
 
-  it('names the person the way the service keeps them, and only for a service that keeps personal data', async () => {
+  it('names the person the way the program keeps them, and only for a program that keeps personal data', async () => {
     const { fetchImpl, asked } = fakeFetch(() => new Response('{"records":[]}'))
     await expect(personalData(target().at, 'price-model', 'find', { userIds: ['u1'] }, { fetchImpl })).rejects.toMatchObject({ code: 'VALIDATION', message: 'price-model keeps personal data by email address: send email' })
-    const byUser = target(ServiceDeclaration.parse({ ...declaration, capabilities: { personalData: { purpose: 'Quotes', kept: 'user' } } }))
+    const byUser = target(ProgramDeclaration.parse({ ...declaration, capabilities: { personalData: { purpose: 'Quotes', kept: 'user' } } }))
     await expect(personalData(byUser.at, 'price-model', 'find', { email: 'ann@example.org' }, { fetchImpl })).rejects.toMatchObject({ code: 'VALIDATION' })
     expect(await personalData(byUser.at, 'price-model', 'find', { userIds: ['u1'] }, { fetchImpl })).toEqual({ records: [] })
-    await expect(personalData(target(ServiceDeclaration.parse({ ...declaration, capabilities: {} })).at, 'price-model', 'find', { email: 'ann@example.org' }, { fetchImpl })).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(personalData(target(ProgramDeclaration.parse({ ...declaration, capabilities: {} })).at, 'price-model', 'find', { email: 'ann@example.org' }, { fetchImpl })).rejects.toMatchObject({ code: 'CONFLICT' })
     expect(asked).toHaveLength(1)
   })
 
@@ -155,42 +155,42 @@ describe('the calls API', () => {
     const docker = fakeDocker({
       'network inspect': args => (args.includes('{{.Internal}}') ? ok('true\n') : ok('172.30.0.1\n')),
       'info': () => ok(JSON.stringify({ Runtimes: { runsc: {} }, Driver: 'overlay2' })),
-      'inspect': () => ok(JSON.stringify({ 'shade-svc-price-model': { IPAddress: '172.30.0.5' }, 'bridge': { IPAddress: '10.0.0.9' } })),
+      'inspect': () => ok(JSON.stringify({ 'shade-prog-price-model': { IPAddress: '172.30.0.5' }, 'bridge': { IPAddress: '10.0.0.9' } })),
       'wait': () => new Promise(() => {})
     })
     const store = new MemoryStore()
-    const manager = new ServiceManager({ runtime: docker.runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128 })
+    const manager = new ProgramManager({ runtime: docker.runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128 })
     const { fetchImpl, asked } = fakeFetch(url => new Response(url.pathname.startsWith('/.well-known') ? '{"records":[{"quote":1}]}' : 'pong'))
-    const app = createApp({ SHADE_SERVICES_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
+    const app = createApp({ SHADE_PROGRAMS_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
     const send = (path: string, method = 'GET', body?: unknown, auth = headers) => app.request(path, { method, headers: auth, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     return { manager, send, asked, docker }
   }
 
-  it('calls a running service with the token only, and takes a revoked one off the host', async () => {
+  it('calls a running program with the token only, and takes a revoked one off the host', async () => {
     const { manager, send, asked, docker } = setup()
     await manager.register(declaration, true)
-    expect((await send('/v1/services/price-model/call', 'POST', { method: 'GET', path: '/ping' })).status).toBe(409)
+    expect((await send('/v1/programs/price-model/call', 'POST', { method: 'GET', path: '/ping' })).status).toBe(409)
     await manager.start('price-model', SHADE_TOKEN)
     await new Promise(resolve => setImmediate(resolve))
     expect(manager.view('price-model').status).toBe('running')
 
-    expect((await send('/v1/services/price-model/call', 'POST', { method: 'GET', path: '/ping' }, { 'content-type': 'application/json' } as typeof headers)).status).toBe(401)
-    const answered = await send('/v1/services/price-model/call', 'POST', { method: 'GET', path: '/ping' })
+    expect((await send('/v1/programs/price-model/call', 'POST', { method: 'GET', path: '/ping' }, { 'content-type': 'application/json' } as typeof headers)).status).toBe(401)
+    const answered = await send('/v1/programs/price-model/call', 'POST', { method: 'GET', path: '/ping' })
     expect(answered.status).toBe(200)
     expect(await answered.json()).toEqual({ status: 200, headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: base64('pong') })
     expect(asked[0]!.url.href).toBe('http://172.30.0.5:8080/ping')
-    expect((await send('/v1/services/price-model/call', 'POST', { method: 'GET', path: '/.well-known/shade/personal-data/find' })).status).toBe(422)
+    expect((await send('/v1/programs/price-model/call', 'POST', { method: 'GET', path: '/.well-known/shade/personal-data/find' })).status).toBe(422)
 
-    const found = await send('/v1/services/price-model/personal-data/find', 'POST', { email: 'Ann@Example.org' })
+    const found = await send('/v1/programs/price-model/personal-data/find', 'POST', { email: 'Ann@Example.org' })
     expect(await found.json()).toEqual({ records: [{ quote: 1 }] })
-    expect((await send('/v1/services/price-model/personal-data/export', 'POST', { email: 'ann@example.org' })).status).toBe(404)
-    expect((await send('/v1/services/price-model/personal-data/find', 'POST', { name: 'Ann' })).status).toBe(422)
-    expect((await send('/v1/services/nothing/call', 'POST', { method: 'GET', path: '/' })).status).toBe(404)
+    expect((await send('/v1/programs/price-model/personal-data/export', 'POST', { email: 'ann@example.org' })).status).toBe(404)
+    expect((await send('/v1/programs/price-model/personal-data/find', 'POST', { name: 'Ann' })).status).toBe(422)
+    expect((await send('/v1/programs/nothing/call', 'POST', { method: 'GET', path: '/' })).status).toBe(404)
 
-    expect((await send('/v1/services/price-model', 'DELETE', undefined, { authorization: '' } as typeof headers)).status).toBe(401)
-    expect((await send('/v1/services/price-model', 'DELETE')).status).toBe(204)
-    expect(docker.calls.map(call => call.args).slice(-2)).toEqual([['rm', '--force', 'shade-svc-price-model'], ['network', 'rm', 'shade-svc-price-model']])
-    expect((await send('/v1/services/price-model')).status).toBe(404)
-    expect((await send('/v1/services/price-model', 'DELETE')).status).toBe(404)
+    expect((await send('/v1/programs/price-model', 'DELETE', undefined, { authorization: '' } as typeof headers)).status).toBe(401)
+    expect((await send('/v1/programs/price-model', 'DELETE')).status).toBe(204)
+    expect(docker.calls.map(call => call.args).slice(-2)).toEqual([['rm', '--force', 'shade-prog-price-model'], ['network', 'rm', 'shade-prog-price-model']])
+    expect((await send('/v1/programs/price-model')).status).toBe(404)
+    expect((await send('/v1/programs/price-model', 'DELETE')).status).toBe(404)
   })
 })

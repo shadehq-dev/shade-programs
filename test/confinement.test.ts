@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { assertConfined, runArgs } from '../src/confinement.js'
-import { ServiceDeclaration } from '../src/declaration.js'
+import { ProgramDeclaration } from '../src/declaration.js'
 import { IMAGE as image } from './testing/docker.js'
 
-const declaration = ServiceDeclaration.parse({
+const declaration = ProgramDeclaration.parse({
   name: 'price-model',
   description: 'Predicts prices',
   image,
@@ -12,7 +12,7 @@ const declaration = ServiceDeclaration.parse({
 })
 
 describe('the confinement check', () => {
-  it('never lets a service have privileges, the socket, mounts, published ports or another network', () => {
+  it('never lets a program have privileges, the socket, mounts, published ports or another network', () => {
     const args = runArgs(declaration, { gvisor: false, storageLimit: false })
     expect(() => assertConfined(args)).not.toThrow()
     const withExtra = (...extra: string[]) => () => assertConfined([...args.slice(0, -1), ...extra, image])
@@ -29,8 +29,8 @@ describe('the confinement check', () => {
     expect(withExtra('-v/:/host')).toThrow('-v')
     expect(withExtra('-p8080:8080')).toThrow('-p')
     expect(withExtra('--volumes-from', 'other')).toThrow('--volumes-from')
-    expect(withExtra('--network', 'shade-svc-other')).toThrow('its own network')
+    expect(withExtra('--network', 'shade-prog-other')).toThrow('its own network')
     expect(withExtra('--cap-add=SYS_ADMIN')).toThrow('--cap-add')
-    expect(() => assertConfined(args.map(arg => (arg === 'shade-svc-price-model' ? 'host' : arg)))).toThrow('its own network')
+    expect(() => assertConfined(args.map(arg => (arg === 'shade-prog-price-model' ? 'host' : arg)))).toThrow('its own network')
   })
 })

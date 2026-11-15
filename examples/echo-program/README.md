@@ -1,7 +1,7 @@
-# echo: a test service for shade-services
+# echo: a test program for shade-services
 
-A small service for trying the host out beside a test instance (SHADE's shade-services plan, step H6). One file on
-Node's standard library (`server.js`), no dependencies, a `Dockerfile` on a pinned base, and its declaration (`service.json`).
+A small program for trying the host out beside a test instance (SHADE's shade-services plan, step H6). One file on
+Node's standard library (`server.js`), no dependencies, a `Dockerfile` on a pinned base, and its declaration (`program.json`).
 
 | Route | What it does |
 | --- | --- |
@@ -19,17 +19,17 @@ body or an email address.
 ## Build, push and pin it
 
 ```sh
-cd examples/echo-service
+cd examples/echo-program
 docker build -t <registry>/<owner>/echo:test .
 docker push <registry>/<owner>/echo:test
 # The digest the registry gave it: what the declaration pins.
 docker inspect --format '{{index .RepoDigests 0}}' <registry>/<owner>/echo:test
 ```
 
-Put the answer, `<registry>/<owner>/echo@sha256:<64 hex digits>`, in `service.json`'s `image`, replacing
+Put the answer, `<registry>/<owner>/echo@sha256:<64 hex digits>`, in `program.json`'s `image`, replacing
 `registry.example.org/acme/echo@sha256:<digest>`. The placeholder is not a valid declaration on purpose: SHADE and the
 host refuse it until it is replaced. The host pulls the image itself, so the registry must be one the host's Docker
 can pull from (logged in with `docker login` on that machine for a private one).
 
-Then paste `service.json` on SHADE's Services screen, approve and start it. With `uses: ["content.read"]` its token
+Then paste `program.json` on SHADE's Programs screen, approve and start it. With `uses: ["content.read"]` its token
 reads the content API; with `personalData` (`kept: person`) it takes part in SHADE's Personal data screen.

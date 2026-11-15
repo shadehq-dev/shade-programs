@@ -14,7 +14,7 @@ FROM docker:29.9.3-cli@sha256:4d742ab934c2149b628bf26369ac3ec51cb91e2e28fe6722a0
 
 FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS runtime
 ENV NODE_ENV=production
-ENV SHADE_SERVICES_DATA=/data
+ENV SHADE_PROGRAMS_DATA=/data
 # The base's own packages get Debian's security fixes released since the digest above (Trivy fails the image on
 # fixable ones), as in SHADE's image. npm and yarn come with the Node image (corepack too before Node 25) but nothing
 # runs them here (the build stage installed every package), so they go, with the advisories of the packages they
@@ -33,5 +33,5 @@ COPY package.json LICENSE ./
 USER node
 VOLUME /data
 EXPOSE 8090 3128
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD node -e "fetch('http://127.0.0.1:' + (process.env.SHADE_SERVICES_PORT || 8090) + '/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD node -e "fetch('http://127.0.0.1:' + (process.env.SHADE_PROGRAMS_PORT || 8090) + '/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["node", "dist/server.js"]

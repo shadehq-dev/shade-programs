@@ -2,13 +2,13 @@ import { mkdtemp, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ServiceDeclaration } from '../src/declaration.js'
-import { ServiceManager } from '../src/services.js'
+import { ProgramDeclaration } from '../src/declaration.js'
+import { ProgramManager } from '../src/programs.js'
 import { Store } from '../src/store.js'
 import { fakeDocker, IMAGE as image } from './testing/docker.js'
 
 const API_URL = 'http://shade-api:3000'
-const declaration = ServiceDeclaration.parse({
+const declaration = ProgramDeclaration.parse({
   name: 'price-model',
   description: 'Predicts prices',
   image,
@@ -20,12 +20,12 @@ describe('the host\'s state', () => {
   it('is kept in a JSON file and read back', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'shade-services-'))
     const store = await Store.open(dir)
-    const manager = new ServiceManager({ runtime: fakeDocker().runtime, store, gvisor: 'on', storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128 })
+    const manager = new ProgramManager({ runtime: fakeDocker().runtime, store, gvisor: 'on', storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128 })
     await manager.register(declaration, false)
     const again = await Store.open(dir)
-    expect(again.services.get('price-model')).toMatchObject({ trusted: false, desired: 'stopped', status: 'stopped', declaration: { image } })
-    expect(JSON.parse(await readFile(join(dir, 'state.json'), 'utf8'))).toHaveProperty('services.price-model')
-    // Only the host's user reads it: it holds the services' tokens.
+    expect(again.programs.get('price-model')).toMatchObject({ trusted: false, desired: 'stopped', status: 'stopped', declaration: { image } })
+    expect(JSON.parse(await readFile(join(dir, 'state.json'), 'utf8'))).toHaveProperty('programs.price-model')
+    // Only the host's user reads it: it holds the programs' tokens.
     if (process.platform !== 'win32') {
       expect((await stat(join(dir, 'state.json'))).mode & 0o777).toBe(0o600)
     }

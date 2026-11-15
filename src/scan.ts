@@ -41,7 +41,7 @@ function parseFindings(report: string): Finding[] | undefined {
 export function scanImage(runtime: ContainerRuntime, name: string, image: string): Promise<CommandResult> {
   return runtime.docker([
     'run', '--rm', '--interactive',
-    '--label', `shade-services.scan=${name}`,
+    '--label', `shade-programs.scan=${name}`,
     '--cap-drop', 'ALL',
     '--security-opt', 'no-new-privileges',
     '--volume', `${TRIVY_CACHE_VOLUME}:/root/.cache/trivy`,
