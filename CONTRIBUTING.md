@@ -9,7 +9,7 @@ Please open an issue for a bug, a question about how something works, or an idea
 it, the version or commit you used, and the Docker version on the machine help most. Search the existing issues
 first.
 
-A change to SHADE itself (its admin's programs screens, the tokens it issues) belongs in
+A change to SHADE itself (its admin's Programs screen, the tokens it issues) belongs in
 [`shadehq-dev/shade`](https://github.com/shadehq-dev/shade).
 
 ## Pull requests

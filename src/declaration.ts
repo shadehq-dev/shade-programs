@@ -6,7 +6,7 @@ import * as z from 'zod'
  * SHADE actions it uses (`uses`) and the personal data it keeps (`personalData`). An admin approves it in SHADE's admin
  * before anything runs.
  *
- * Keep in step with SHADE's side of this, `shade/features/services/shared/services.ts`, which this mirrors: SHADE's
+ * Keep in step with SHADE's side of this, `shade/features/programs/shared/programs.ts`, which this mirrors: SHADE's
  * packages are not published, so the host holds its own copy. A change to the declaration's shape goes in both.
  */
 
