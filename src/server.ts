@@ -34,11 +34,11 @@ const egress = new EgressProxy({
   apiOrigin: config.SHADE_API_URL,
   onDecision: (name, line) => {
     if (name && store.programs.has(name)) void recorder.note(name, line).catch(() => {})
-    else console.warn(`[shade-services] ${line}`)
+    else console.warn(`[shade-programs] ${line}`)
   }
 })
 await egress.listen(config.SHADE_PROGRAMS_EGRESS_PORT)
-console.info(`[shade-services] egress proxy on ${config.SHADE_PROGRAMS_EGRESS_PORT}`)
-await programs.resume().catch(error => console.error(`[shade-services] could not resume the programs: ${(error as Error).message}`))
+console.info(`[shade-programs] egress proxy on ${config.SHADE_PROGRAMS_EGRESS_PORT}`)
+await programs.resume().catch(error => console.error(`[shade-programs] could not resume the programs: ${(error as Error).message}`))
 recorder.start()
-serve({ fetch: createApp(config, programs, recorder).fetch, port: config.SHADE_PROGRAMS_PORT }, info => console.info(`[shade-services] listening on ${info.port}`))
+serve({ fetch: createApp(config, programs, recorder).fetch, port: config.SHADE_PROGRAMS_PORT }, info => console.info(`[shade-programs] listening on ${info.port}`))

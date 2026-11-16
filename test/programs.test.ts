@@ -95,12 +95,12 @@ describe('starting a program', () => {
   })
 
   it('joins the host\'s own container to the program\'s network as the egress, when it runs in one', async () => {
-    const { docker, manager } = setup({ 'network connect': () => failed('Error response from daemon: endpoint with name shade-services already exists in network shade-prog-price-model') }, { hostContainer: 'shade-services', egressPort: 3200 })
+    const { docker, manager } = setup({ 'network connect': () => failed('Error response from daemon: endpoint with name shade-programs already exists in network shade-prog-price-model') }, { hostContainer: 'shade-programs', egressPort: 3200 })
     await manager.register(declaration, true)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model').status).toBe('running')
-    expect(docker.call('network connect')!.args).toEqual(['network', 'connect', '--alias', 'shade-egress', 'shade-prog-price-model', 'shade-services'])
+    expect(docker.call('network connect')!.args).toEqual(['network', 'connect', '--alias', 'shade-egress', 'shade-prog-price-model', 'shade-programs'])
     expect(docker.call('run')!.options?.env?.HTTPS_PROXY).toBe(`http://price-model:${manager.egressGrant('price-model')!.token}@shade-egress:3200`)
     expect(manager.egressGrant('price-model')).toEqual({ token: expect.stringMatching(/^[a-f0-9]{48}$/), hosts: ['api.example.com'] })
     expect(manager.view('price-model')).not.toHaveProperty('egressToken')

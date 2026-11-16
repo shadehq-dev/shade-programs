@@ -1,5 +1,5 @@
-# echo, a test program for shade-services (plan step H6): one file on Node's standard library, run as the unprivileged
-# node user. The same pinned base as shade-services' own image; its Debian packages get the security fixes released
+# echo, a test program for shade-programs (plan step H6): one file on Node's standard library, run as the unprivileged
+# node user. The same pinned base as shade-programs' own image; its Debian packages get the security fixes released
 # since that digest (the host's Trivy scan refuses fixable high or critical findings), and npm and yarn go (corepack
 # too, before Node 25), since nothing here runs them.
 FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc

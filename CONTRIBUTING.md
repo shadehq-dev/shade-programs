@@ -1,6 +1,6 @@
-# Contributing to shade-services
+# Contributing to shade-programs
 
-Thanks for helping. shade-services is the host for a SHADE instance's own programs: a separate project beside SHADE, not
+Thanks for helping. shade-programs is the host for a SHADE instance's own programs: a separate project beside SHADE, not
 a plugin. What it does and how to run it is in the [README](README.md).
 
 ## Issues

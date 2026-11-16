@@ -1,4 +1,4 @@
-# shade-services
+# shade-programs
 
 A host for a SHADE instance's own programs, as containers, approved and watched from SHADE's admin (SHADE's decision 0002 point 14). `README.md` describes what it does and how to run it.
 

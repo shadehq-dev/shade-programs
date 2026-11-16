@@ -36,6 +36,6 @@ export type HostConfig = z.infer<typeof Env>
 /** The settings, or an error that names what is wrong. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): HostConfig {
   const parsed = Env.safeParse(env)
-  if (!parsed.success) throw new Error(`shade-services cannot start: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
+  if (!parsed.success) throw new Error(`shade-programs cannot start: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
   return parsed.data
 }

@@ -10,7 +10,7 @@ import { Store } from '../src/store.js'
 import { recordingDocker } from './testing/docker.js'
 
 async function setup(now = '2026-11-04T10:00:00.000Z') {
-  const dir = await mkdtemp(join(tmpdir(), 'shade-services-oversight-'))
+  const dir = await mkdtemp(join(tmpdir(), 'shade-programs-oversight-'))
   const docker = recordingDocker()
   let clock = Date.parse(now)
   const recorder = new Recorder({ runtime: docker.runtime, dir, keepDays: 14, programs: () => [{ name: 'price-model', running: true }], now: () => new Date(clock) })

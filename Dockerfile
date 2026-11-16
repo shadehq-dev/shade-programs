@@ -1,4 +1,4 @@
-# shade-services' image (decision 0002 point 14): its API, built from TypeScript, run as the unprivileged node user.
+# shade-programs' image (decision 0002 point 14): its API, built from TypeScript, run as the unprivileged node user.
 # The same pinned base as SHADE's image. It drives Docker with the `docker` command, copied from Docker's own image;
 # give it the socket and the socket's group (README).
 FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS build

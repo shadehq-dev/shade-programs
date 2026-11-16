@@ -7,7 +7,7 @@ import type { Finding } from './store.js'
 /** The scanner, pinned by digest: the same Trivy as the host's own CI. */
 export const TRIVY_IMAGE = 'aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb'
 /** Trivy's database, kept between scans. */
-const TRIVY_CACHE_VOLUME = 'shade-services-trivy-cache'
+const TRIVY_CACHE_VOLUME = 'shade-programs-trivy-cache'
 const SCAN_TIMEOUT_MS = 20 * 60_000
 
 /** The findings of Trivy's JSON report. */
