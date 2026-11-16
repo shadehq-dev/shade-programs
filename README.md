@@ -1,10 +1,10 @@
-# shade-services
+# shade-programs
 
 A host for a SHADE instance's own programs: the client's code in any language, as containers, approved and watched
 from SHADE's admin (SHADE's decision 0002 point 14). One host serves one instance, so one client's code never shares a host
 with another's. SHADE never needs it: an instance without a host runs as before.
 
-**Pre-release.** This repository is being built in steps (SHADE's docs: *Project → Plans → shade-services plan*):
+**Pre-release.** This repository is being built in steps (SHADE's plan for the host, in the SHADE workspace's `plans/`, written under the old name `shade-services`):
 
 | Step | What | State |
 | --- | --- | --- |
@@ -49,10 +49,10 @@ socket; no program ever gets it. Its image carries the `docker` command; give th
 socket's group:
 
 ```sh
-docker run -d --name shade-services \
+docker run -d --name shade-programs \
   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
-  -v shade-services-data:/data -e SHADE_PROGRAMS_TOKEN=… -e SHADE_API_URL=http://shade-api:3000 -e SHADE_PROGRAMS_CONTAINER=shade-services \
-  ghcr.io/shadehq-dev/shade-services
+  -v shade-programs-data:/data -e SHADE_PROGRAMS_TOKEN=… -e SHADE_API_URL=http://shade-api:3000 -e SHADE_PROGRAMS_CONTAINER=shade-programs \
+  ghcr.io/shadehq-dev/shade-programs
 ```
 
 | Setting | Meaning |
@@ -180,7 +180,7 @@ build, push and pin it.
 
 A release is a tag `v<version>` matching `package.json`'s version, pushed by hand (`git tag v0.1.0 && git push origin
 v0.1.0`). The `Release` workflow then typechecks and tests the code, builds the image once, scans it with Trivy and
-pushes it to `ghcr.io/shadehq-dev/shade-services:<version>`; its run's summary names the pushed digest. Only a tag
+pushes it to `ghcr.io/shadehq-dev/shade-programs:<version>`; its run's summary names the pushed digest. Only a tag
 starts it.
 
 ## Licence

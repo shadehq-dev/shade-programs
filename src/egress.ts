@@ -114,7 +114,7 @@ const REASONS: Record<EgressRefusal, { status: number, phrase: string, text: str
 /** Answers a refusal and closes the connection. */
 function refuse(socket: Duplex, reason: EgressRefusal): void {
   const { status, phrase, text } = REASONS[reason]
-  const extra = reason === 'auth' ? 'Proxy-Authenticate: Basic realm="shade-services"\r\n' : ''
+  const extra = reason === 'auth' ? 'Proxy-Authenticate: Basic realm="shade-programs"\r\n' : ''
   socket.end(`HTTP/1.1 ${status} ${phrase}\r\n${extra}Content-Type: text/plain\r\nConnection: close\r\n\r\n${text}\n`)
 }
 
@@ -180,7 +180,7 @@ export class EgressProxy {
     const program = this.programOf(request)
     if (!program) {
       this.options.onDecision?.(undefined, `egress refused ${target}: no valid program token`)
-      response.writeHead(407, { 'proxy-authenticate': 'Basic realm="shade-services"', 'content-type': 'text/plain', 'connection': 'close' }).end(`${REASONS.auth.text}\n`)
+      response.writeHead(407, { 'proxy-authenticate': 'Basic realm="shade-programs"', 'content-type': 'text/plain', 'connection': 'close' }).end(`${REASONS.auth.text}\n`)
       return true
     }
     const dial = this.options.dial?.(api.host, api.port) ?? { host: api.host, port: api.port }

@@ -109,7 +109,7 @@ export class Recorder {
 
   /** Copies, samples and removes old days on a timer. */
   start(): void {
-    this.timer = setInterval(() => void this.tick().catch(error => console.error(`[shade-services] oversight: ${(error as Error).message}`)), COLLECT_INTERVAL_MS)
+    this.timer = setInterval(() => void this.tick().catch(error => console.error(`[shade-programs] oversight: ${(error as Error).message}`)), COLLECT_INTERVAL_MS)
     this.pruneTimer = setInterval(() => void this.prune().catch(() => {}), PRUNE_INTERVAL_MS)
     void this.prune().catch(() => {})
   }

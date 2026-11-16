@@ -69,7 +69,7 @@ export class Store {
       throw error
     }
     const parsed = StateFile.safeParse(JSON.parse(text))
-    if (!parsed.success) throw new Error(`shade-services cannot read ${store.file}: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
+    if (!parsed.success) throw new Error(`shade-programs cannot read ${store.file}: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
     for (const [name, record] of Object.entries(parsed.data.programs)) store.programs.set(name, record)
     return store
   }

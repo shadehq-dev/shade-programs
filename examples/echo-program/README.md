@@ -1,6 +1,6 @@
-# echo: a test program for shade-services
+# echo: a test program for shade-programs
 
-A small program for trying the host out beside a test instance (SHADE's shade-services plan, step H6). One file on
+A small program for trying the host out beside a test instance (SHADE's plan for the host, step H6). One file on
 Node's standard library (`server.js`), no dependencies, a `Dockerfile` on a pinned base, and its declaration (`program.json`).
 
 | Route | What it does |

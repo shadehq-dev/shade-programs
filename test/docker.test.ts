@@ -26,7 +26,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
   })
 
   it('pulls, scans and runs a program confined, and restarts it when it stops', async () => {
-    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-services-it-')))
+    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-programs-it-')))
     const manager = new ProgramManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
     await manager.register(ProgramDeclaration.parse({
       name,
@@ -66,7 +66,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
   it.skipIf(!echoImage)('gives the echo program its SHADE token and address, never on a command line', async () => {
     const echo = `${name}-echo`
     const token = `shd_${'e'.repeat(40)}`
-    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-services-it-')))
+    const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-programs-it-')))
     const manager = new ProgramManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
     try {
       await manager.register(ProgramDeclaration.parse({
