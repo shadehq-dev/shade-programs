@@ -1,7 +1,7 @@
 # shade-programs
 
-A host for a SHADE instance's own programs: the client's code in any language, as containers, approved and watched
-from SHADE's admin (SHADE's decision 0002 point 14). One host serves one instance, so one client's code never shares a host
+A host for a SHADE instance's own programs: a business's own code in any language, as containers, approved and watched
+from SHADE's admin (SHADE's decision 0002 point 14). One host serves one instance, so one business's code never shares a host
 with another's. SHADE never needs it: an instance without a host runs as before.
 
 **Pre-release.** This repository is being built in steps (SHADE's plan for the host, in the SHADE workspace's `plans/`, written under the old name `shade-services`):
@@ -185,4 +185,4 @@ starts it.
 
 ## Licence
 
-Apache License 2.0 (`LICENSE`). The SHADE name and brand stay RG Digital's (`TRADEMARKS.md`).
+Apache License 2.0 (`LICENSE`). RG Digital made the SHADE name and logo (`TRADEMARKS.md`).
