@@ -6,7 +6,7 @@ Please report security vulnerabilities **privately**, never in a public issue, d
 
 Use GitHub's private vulnerability reporting: on this repository, open the **Security** tab and choose **Report a
 vulnerability** (or go to `https://github.com/shadehq-dev/shade-programs/security/advisories/new`). Only the maintainers
-see the report. Or email RG Digital at **security@rg-digital.dev**. Dutch or English, whichever you prefer.
+see the report. Or email **security@shadehq.dev**. Dutch or English, whichever you prefer.
 
 Please include:
 - what is affected (the route, the version or commit);
@@ -25,7 +25,7 @@ Out of scope:
 - vulnerabilities in third-party dependencies that shade-programs does not make worse (please report those upstream;
   tell us too if shade-programs is affected in a way that needs a change here);
 - the configuration of a particular server or deployment that runs shade-programs;
-- the programs a client runs on it, and SHADE itself: a hole in SHADE goes to `shadehq-dev/shade`, and SHADE's other
+- the programs a business runs on it, and SHADE itself: a hole in SHADE goes to `shadehq-dev/shade`, and SHADE's other
   repositories (the documentation, the website, the plugins) have their own;
 - denial of service by sheer volume, social engineering and physical attacks.
 
