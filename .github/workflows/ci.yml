@@ -1,14 +1,20 @@
 name: CI
 
+# Typecheck, test and build.
+# A pull request and a push to main run lint-level checks only; the heavy runs are in full.yml (weekly, by hand) and
+# release.yml. `pnpm ci:check` in shade-workspace holds every workflow to the same rules. Off while the repository is
+# private.
 on:
   push:
     branches: [main]
     paths-ignore:
       - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [main]
     paths-ignore:
       - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 concurrency:
@@ -19,42 +25,44 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Typecheck, test and build
-    if: ${{ !github.event.repository.private }}
+  security:
+    name: Secrets in this repository's history
+    # Decision 0019: gitleaks over every commit of this repository (the image pinned by digest, as SHADE's
+    # scripts/security-scan.mjs pins it). The runner's own user, so git inside the container trusts the checkout.
+    if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner --exit-code 1 /repo
+
+  check:
+    name: Typecheck, test and build
+    if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
       - uses: pnpm/action-setup@v6
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
 
-  image:
-    name: The images, built and scanned
-    if: ${{ !github.event.repository.private }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker build -t shade-programs:ci .
-      # The same Trivy as SHADE's: a high or critical finding with a fix fails.
-      - name: Trivy
-        run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
-          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-          image --disable-telemetry --skip-version-check --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
-          --exit-code 1 shade-programs:ci
-      - run: docker build -t shade-programs-echo:ci examples/echo-program
-      - name: Trivy (the example program)
-        run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
-          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-          image --disable-telemetry --skip-version-check --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
-          --exit-code 1 shade-programs-echo:ci
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - run: pnpm build

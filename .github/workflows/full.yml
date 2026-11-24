@@ -1,0 +1,39 @@
+name: Full
+
+# The images, built and scanned, weekly and by hand (a release builds, scans and pushes its own: release.yml). Never on a
+# pull request. Off while the repository is private.
+on:
+  schedule:
+    - cron: '37 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: The images, built and scanned
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t shade-programs:ci .
+      # The same Trivy as SHADE's: a high or critical finding with a fix fails.
+      - name: Trivy
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+          image --disable-telemetry --skip-version-check --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+          --exit-code 1 shade-programs:ci
+      - run: docker build -t shade-programs-echo:ci examples/echo-program
+      - name: Trivy (the example program)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+          image --disable-telemetry --skip-version-check --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+          --exit-code 1 shade-programs-echo:ci
