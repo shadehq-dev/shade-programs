@@ -1,5 +1,14 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isInternalAddress } from '../src/networks.js'
+
+/** The ranges of a table in a source file, as `[first address, prefix length]` pairs in the order written. */
+function ranges(file: string, table: string): string[] {
+  const text = readFileSync(file, 'utf8')
+  const body = new RegExp(`const ${table}\\b[^=]*=\\s*\\[([\\s\\S]*?)\\n\\]`).exec(text)?.[1]
+  return [...(body ?? '').matchAll(/\['([^']+)',\s*(\d+)\]/g)].map(([, address, prefix]) => `${address}/${prefix}`)
+}
 
 const PUBLIC = '93.184.216.34'
 
@@ -18,4 +27,17 @@ describe('isInternalAddress (as SHADE\'s kernel/internal-networks.ts)', () => {
       expect(isInternalAddress(ip), ip).toBe(false)
     }
   })
+})
+
+describe('the ranges kept in SHADE', () => {
+  const kernel = ['../shade/shade/kernel/internal-networks.ts', '../shade-workspace/shade/shade/kernel/internal-networks.ts'].map(path => resolve(import.meta.dirname, '..', path)).find(existsSync)
+
+  for (const table of ['NON_PUBLIC_V4', 'NON_PUBLIC_V6']) {
+    it(`${table} is the same here and in SHADE's kernel/internal-networks.ts`, ({ skip }) => {
+      if (!kernel) return skip('SHADE is not checked out next to shade-programs (../shade, or the workspace\'s ../shade-workspace/shade)')
+      const ours = ranges(resolve(import.meta.dirname, '../src/networks.ts'), table)
+      expect(ours.length).toBeGreaterThan(5)
+      expect(ours).toEqual(ranges(kernel, table))
+    })
+  }
 })
