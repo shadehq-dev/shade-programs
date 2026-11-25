@@ -20,8 +20,12 @@ const NON_PUBLIC_V4: readonly (readonly [string, number])[] = [
   ['169.254.0.0', 16], // link-local: the cloud metadata program, 169.254.169.254
   ['172.16.0.0', 12],
   ['192.0.0.0', 24], // IETF protocol assignments
+  ['192.0.2.0', 24], // documentation (TEST-NET-1)
+  ['192.88.99.0', 24], // the old 6to4 relay anycast
   ['192.168.0.0', 16],
   ['198.18.0.0', 15], // benchmarking
+  ['198.51.100.0', 24], // documentation (TEST-NET-2)
+  ['203.0.113.0', 24], // documentation (TEST-NET-3)
   ['224.0.0.0', 4], // multicast
   ['240.0.0.0', 4] // reserved, and 255.255.255.255
 ]
