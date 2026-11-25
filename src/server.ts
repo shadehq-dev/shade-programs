@@ -41,4 +41,23 @@ await egress.listen(config.SHADE_PROGRAMS_EGRESS_PORT)
 console.info(`[shade-programs] egress proxy on ${config.SHADE_PROGRAMS_EGRESS_PORT}`)
 await programs.resume().catch(error => console.error(`[shade-programs] could not resume the programs: ${(error as Error).message}`))
 recorder.start()
-serve({ fetch: createApp(config, programs, recorder).fetch, port: config.SHADE_PROGRAMS_PORT }, info => console.info(`[shade-programs] listening on ${info.port}`))
+const api = serve({ fetch: createApp(config, programs, recorder).fetch, port: config.SHADE_PROGRAMS_PORT }, info => console.info(`[shade-programs] listening on ${info.port}`))
+
+/** How long a stop waits for open connections before the process exits anyway. */
+const STOP_GRACE_MS = 10_000
+
+// A stop (SIGTERM from the container runtime, SIGINT from a terminal): no new work, then the programs' timers, then the
+// proxy, then exit. The programs' containers go on running; the next start picks them up (`programs.resume`).
+let stopping = false
+const stop = (signal: string) => {
+  if (stopping) return
+  stopping = true
+  console.info(`[shade-programs] ${signal}: stopping`)
+  setTimeout(() => process.exit(1), STOP_GRACE_MS).unref()
+  api.close()
+  recorder.stop()
+  programs.close()
+  egress.close().then(() => process.exit(0), () => process.exit(1))
+}
+process.once('SIGTERM', () => stop('SIGTERM'))
+process.once('SIGINT', () => stop('SIGINT'))
