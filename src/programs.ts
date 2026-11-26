@@ -10,7 +10,7 @@ import { scanFailure, scanImage } from './scan.js'
 import type { Finding, ProgramRecord, Store } from './store.js'
 
 /*
- * Running programs (decision 0002 points 14.6 and 14.7). Starting one:
+ * Running programs (decision 0006 points 2.6 and 2.7). Starting one:
  * 1. pull its image by digest, and check that what Docker holds has that digest;
  * 2. scan it with Trivy, run as a container that gets the image on its input (never the Docker socket): a high or
  *    critical finding with a fix refuses the start, with the findings;
@@ -161,7 +161,7 @@ export class ProgramManager {
   }
 
   /**
-   * Registers an approved declaration (SHADE's admin approved it: decision 0002 point 14.4). A stopped or failed program
+   * Registers an approved declaration (SHADE's admin approved it: decision 0006 point 2.4). A stopped or failed program
    * takes the new declaration; one that runs or is starting must be stopped first.
    */
   async register(declaration: ProgramDeclaration, trusted: boolean) {

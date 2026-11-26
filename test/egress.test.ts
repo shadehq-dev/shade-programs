@@ -72,7 +72,7 @@ async function ask(head: string): Promise<{ status: number, text: string, socket
 
 const tunnel = (target: string, auth = basic('price-model', token)) => ask(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\nProxy-Authorization: ${auth}\r\n\r\n`)
 
-describe('the egress proxy (decision 0002 point 14.7)', () => {
+describe('the egress proxy (decision 0006 point 2.7)', () => {
   it('opens a tunnel to a declared host over 443, to the address it checked', async () => {
     dialed.length = 0
     const { status, socket } = await tunnel('api.example.com:443')

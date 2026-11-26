@@ -1,4 +1,4 @@
-// echo: a test program for shade-programs (SHADE's decision 0002 point 14). Node's standard library only.
+// echo: a test program for shade-programs (SHADE's decision 0006 point 2). Node's standard library only.
 //
 // It serves one port and shows what a program on the host can do:
 // - GET  /health                      whether it answers

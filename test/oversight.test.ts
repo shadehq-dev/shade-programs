@@ -17,7 +17,7 @@ async function setup(now = '2026-11-04T10:00:00.000Z') {
   return { dir, docker, recorder, setNow: (iso: string) => (clock = Date.parse(iso)) }
 }
 
-describe('logs kept (decision 0002 point 14.7)', () => {
+describe('logs kept (decision 0006 point 2.7)', () => {
   it('copies new lines only, both streams in order, with the host\'s own lines among them', async () => {
     const { dir, docker, recorder } = await setup()
     docker.state.stdout = '2026-11-04T09:59:58.1Z ready\n2026-11-04T09:59:59.123456789Z serving\n'

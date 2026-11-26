@@ -6,7 +6,7 @@ import { sameText } from './constant-time.js'
 import { isInternalAddress } from './networks.js'
 
 /*
- * The programs' one way out (decision 0002 point 14.7): an HTTP CONNECT proxy in the host, under the rules
+ * The programs' one way out (decision 0006 point 2.7): an HTTP CONNECT proxy in the host, under the rules
  * of SHADE's kernel/outbound.ts.
  * - A program's network is internal: it reaches the internet only through this proxy, named in its HTTPS_PROXY with
  *   its own name and token.

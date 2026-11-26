@@ -3,7 +3,7 @@ import type { ProgramDeclaration } from './declaration.js'
 import { HostError } from './errors.js'
 
 /*
- * SHADE calling a program (decision 0002 points 14.5 and 14.8): the one sanctioned way in. SHADE never calls a
+ * SHADE calling a program (decision 0006 points 2.5 and 2.8): the one sanctioned way in. SHADE never calls a
  * program by a plain address (its `pluginFetch` refuses private ones); it asks the host, which forwards the call:
  * - only to a running program, on a port its declaration lists, at the address its container has on its own network
  *   (`ProgramManager.address`): never anywhere else;
@@ -13,7 +13,7 @@ import { HostError } from './errors.js'
  *   returned as they are, never followed; at most 5 MB of answer, with its headers from a short list;
  * - each call goes in the program's log with its method, its path without the query, the status and the time taken.
  *
- * Personal data (decision 0018): a program that declares `personalData` answers two fixed paths, called only by the
+ * Personal data (decision 0017): a program that declares `personalData` answers two fixed paths, called only by the
  * host on SHADE's behalf, with `{ email }` when it keeps data about people by address (`kept: 'person'`) or
  * `{ userIds }` when it keeps it by SHADE's user account ids (`kept: 'user'`):
  * - `POST /.well-known/shade/personal-data/find` answers `{ records: [...] }`: everything it keeps about them, as it
@@ -186,7 +186,7 @@ export async function forwardCall(target: CallTarget, name: string, call: Progra
 }
 
 /**
- * Asks a program that keeps personal data to find or erase what it keeps about one person (decision 0018), on its
+ * Asks a program that keeps personal data to find or erase what it keeps about one person (decision 0017), on its
  * fixed path, and checks the answer. CONFLICT for a program that declares no personal data, or keeps it the other way
  * (by address where SHADE named user ids, or the reverse); BAD_GATEWAY for an answer that is not the convention's.
  */
