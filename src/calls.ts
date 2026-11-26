@@ -3,7 +3,7 @@ import type { ProgramDeclaration } from './declaration.js'
 import { HostError } from './errors.js'
 
 /*
- * SHADE calling a program (decision 0002 points 14.5 and 14.8; plan step H5): the one sanctioned way in. SHADE never calls a
+ * SHADE calling a program (decision 0002 points 14.5 and 14.8): the one sanctioned way in. SHADE never calls a
  * program by a plain address (its `pluginFetch` refuses private ones); it asks the host, which forwards the call:
  * - only to a running program, on a port its declaration lists, at the address its container has on its own network
  *   (`ProgramManager.address`): never anywhere else;

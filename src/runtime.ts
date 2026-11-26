@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 
 /*
- * How the host drives Docker (plan step H3): through the `docker` command, as Coolify does, never a Docker SDK.
+ * How the host drives Docker: through the `docker` command, as Coolify does, never a Docker SDK.
  * Every call is an array of arguments given to `spawn`, never a shell string, so no value from a declaration can
  * become a command. Tests use a fake with the same shape.
  */

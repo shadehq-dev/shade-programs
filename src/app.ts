@@ -9,18 +9,18 @@ import { HostError } from './errors.js'
 import type { ProgramManager } from './programs.js'
 
 /*
- * The host's API (decision 0002 point 14; plan step H1), reached only by its SHADE instance:
+ * The host's API (decision 0002 point 14), reached only by its SHADE instance:
  * - `GET /health`: whether it answers, for the container's health check; no token.
  * - `POST /v1/programs/check`: a `program.json` checked, its normalised form or each problem in a line; nothing runs.
- * - `POST /v1/programs`: an approved declaration registered, `{ declaration, trusted }` (step H3).
+ * - `POST /v1/programs`: an approved declaration registered, `{ declaration, trusted }`.
  * - `GET /v1/programs`, `GET /v1/programs/:name`: their status (pulling, scanning, running, restarting, failed, stopped).
- * - `POST /v1/programs/:name/start` with `{ token }`, its token on SHADE's API (step H6), and `/stop`: a start answers
+ * - `POST /v1/programs/:name/start` with `{ token }`, its token on SHADE's API, and `/stop`: a start answers
  *   at once (202); follow it with the status. The token is kept, never answered or logged.
- * - `GET /v1/programs/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_PROGRAMS_KEEP_DAYS (step H4).
- * - `GET /v1/programs/:name/metrics?since=…`: its `docker stats` samples, kept as long (step H4).
- * - `DELETE /v1/programs/:name`: a revoked program taken off the host (step H5).
- * - `POST /v1/programs/:name/call`: SHADE's sanctioned call to a running program's port (step H5, calls.ts).
- * - `POST /v1/programs/:name/personal-data/find`, `/erase`: what it keeps about one person (step H5, decision 0018).
+ * - `GET /v1/programs/:name/logs?lines=N&since=…`: the lines it wrote, kept for SHADE_PROGRAMS_KEEP_DAYS.
+ * - `GET /v1/programs/:name/metrics?since=…`: its `docker stats` samples, kept as long.
+ * - `DELETE /v1/programs/:name`: a revoked program taken off the host.
+ * - `POST /v1/programs/:name/call`: SHADE's sanctioned call to a running program's port (calls.ts).
+ * - `POST /v1/programs/:name/personal-data/find`, `/erase`: what it keeps about one person (decision 0018).
  * Every `/v1` route needs the shared token.
  */
 
@@ -41,7 +41,7 @@ const Operation = z.enum(['find', 'erase'])
 
 const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
 
-/** A start: the program's token on SHADE's API, fresh from SHADE (step H6), given to the container as SHADE_TOKEN. */
+/** A start: the program's token on SHADE's API, fresh from SHADE, given to the container as SHADE_TOKEN. */
 const Start = z.strictObject({ token: z.string().min(20).max(512).regex(/^[!-~]+$/, 'A token is printable characters without spaces') })
 
 const STATUS = { NOT_FOUND: 404, CONFLICT: 409, VALIDATION: 422, BAD_GATEWAY: 502, TIMEOUT: 504 } as const

@@ -53,7 +53,7 @@ export function checkDeclaration(input: unknown): { ok: true, declaration: Progr
   if (parsed.success) {
     const repeated = parsed.data.ports.filter((port, index) => parsed.data.ports.indexOf(port) !== index)
     if (repeated.length) return { ok: false, problems: [`ports: ${repeated.join(', ')} listed twice`] }
-    // Personal data is found and erased through a call on its port (step H5): a program keeping some serves one.
+    // Personal data is found and erased through a call on its port: a program keeping some serves one.
     if (parsed.data.capabilities.personalData && !parsed.data.ports.length) return { ok: false, problems: ['ports: a program that keeps personal data serves a port, where it answers find and erase'] }
     return { ok: true, declaration: parsed.data }
   }

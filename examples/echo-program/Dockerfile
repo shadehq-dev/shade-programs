@@ -1,4 +1,4 @@
-# echo, a test program for shade-programs (plan step H6): one file on Node's standard library, run as the unprivileged
+# echo, a test program for shade-programs: one file on Node's standard library, run as the unprivileged
 # node user. The same pinned base as shade-programs' own image; its Debian packages get the security fixes released
 # since that digest (the host's Trivy scan refuses fixable high or critical findings), and npm and yarn go (corepack
 # too, before Node 25), since nothing here runs them.

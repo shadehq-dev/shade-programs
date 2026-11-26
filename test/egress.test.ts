@@ -128,7 +128,7 @@ describe('the egress proxy (decision 0002 point 14.7)', () => {
   })
 })
 
-describe('the egress proxy and the program\'s own SHADE instance (step H6)', () => {
+describe('the egress proxy and the program\'s own SHADE instance', () => {
   let api: HttpServer
   let apiPort: number
   let echoServer: Server

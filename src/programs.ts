@@ -10,7 +10,7 @@ import { scanFailure, scanImage } from './scan.js'
 import type { Finding, ProgramRecord, Store } from './store.js'
 
 /*
- * Running programs (decision 0002 points 14.6 and 14.7; plan step H3). Starting one:
+ * Running programs (decision 0002 points 14.6 and 14.7). Starting one:
  * 1. pull its image by digest, and check that what Docker holds has that digest;
  * 2. scan it with Trivy, run as a container that gets the image on its input (never the Docker socket): a high or
  *    critical finding with a fix refuses the start, with the findings;
@@ -18,9 +18,9 @@ import type { Finding, ProgramRecord, Store } from './store.js'
  *    and a network of its own with no way out; an untrusted one under gVisor (`runsc`).
  * When it stops on its own it is started again after a backoff (1 s doubling to 5 min, with jitter), and after too
  * many restarts in a row it is marked failed.
- * Its only way out is the host's egress proxy (step H4, egress.ts): the host joins the program's network as
+ * Its only way out is the host's egress proxy (egress.ts): the host joins the program's network as
  * `shade-egress`, and the program gets HTTPS_PROXY with its name and a token of its own.
- * It reaches its SHADE instance's API (step H6) with `SHADE_API_URL` and `SHADE_TOKEN`: the token SHADE issues on every
+ * It reaches its SHADE instance's API with `SHADE_API_URL` and `SHADE_TOKEN`: the token SHADE issues on every
  * start (`start(name, token)`), kept in the host's state so a restart keeps using it. Secrets never go on a `docker`
  * command line: the container gets `--env NAME` without a value, and the value is in the `docker` command's own
  * environment, so neither the process list nor the host's logs show it.
@@ -63,7 +63,7 @@ interface DockerInfo {
 interface Live {
   /** Raised by every start and stop: work of an older generation stops where it is. */
   generation: number
-  /** The container's address on its own network, for the run that started at `startedAt` (step H5). */
+  /** The container's address on its own network, for the run that started at `startedAt`. */
   address?: { startedAt: string, ip: string }
   timer?: ReturnType<typeof setTimeout>
   /** Ends the backoff's wait early (a stop). */
@@ -131,7 +131,7 @@ export class ProgramManager {
     return programView(this.recordOf(name), this.options.gvisor)
   }
 
-  /** A registered program's approved declaration (step H5: what a call may reach). */
+  /** A registered program's approved declaration (what a call may reach). */
   declarationOf(name: string): ProgramDeclaration {
     return this.recordOf(name).declaration
   }
@@ -214,7 +214,7 @@ export class ProgramManager {
   }
 
   /**
-   * Where the host reaches a running program (step H5): its container's address on its own network, as Docker gives
+   * Where the host reaches a running program: its container's address on its own network, as Docker gives
    * it, never a name another container could answer to. CONFLICT unless it runs; read again after every (re)start.
    */
   async address(name: string): Promise<string> {
@@ -234,7 +234,7 @@ export class ProgramManager {
     return ip
   }
 
-  /** A line of the host's own in the program's log, for the calls it forwards (step H5). */
+  /** A line of the host's own in the program's log, for the calls it forwards. */
   noteCall(name: string, text: string): Promise<void> {
     return this.note(name, text)
   }
