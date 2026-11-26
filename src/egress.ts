@@ -6,7 +6,7 @@ import { sameText } from './constant-time.js'
 import { isInternalAddress } from './networks.js'
 
 /*
- * The programs' one way out (decision 0002 point 14.7; plan step H4): an HTTP CONNECT proxy in the host, under the rules
+ * The programs' one way out (decision 0002 point 14.7): an HTTP CONNECT proxy in the host, under the rules
  * of SHADE's kernel/outbound.ts.
  * - A program's network is internal: it reaches the internet only through this proxy, named in its HTTPS_PROXY with
  *   its own name and token.
@@ -15,7 +15,7 @@ import { isInternalAddress } from './networks.js'
  *   to the address that was checked, never to a second lookup, so DNS rebinding cannot swap it. TLS stays end to end:
  *   the program checks the certificate against the name.
  * - A redirect to another host is a new CONNECT from the program, checked like the first: hop by hop.
- * - One exception (step H6): the program's own SHADE instance, the origin of the host's SHADE_API_URL. A CONNECT to
+ * - One exception: the program's own SHADE instance, the origin of the host's SHADE_API_URL. A CONNECT to
  *   exactly its host and port is allowed even when its address is private and its port is not 443 (on Coolify it is
  *   usually an internal address), and when that origin is plain http, a plain HTTP request to exactly that origin is
  *   forwarded (redirects are answered, never followed). The program's token on SHADE's API limits what it can do there.

@@ -4,7 +4,7 @@ import { COMMAND_TIMEOUT_MS, type ContainerRuntime } from './runtime.js'
 import { containerName } from './names.js'
 
 /*
- * Logs and metrics kept for a set period (decision 0002 point 14.7; plan step H4). Every half minute the host copies what
+ * Logs and metrics kept for a set period (decision 0002 point 14.7). Every half minute the host copies what
  * each program wrote (`docker logs --since`) and a `docker stats` sample into files of one day each, under the data
  * folder: logs/<program>/<day>.log and metrics/<program>/<day>.jsonl. The host's own lines about a program (its
  * egress decisions, its starts and failures) go into the same log. Days older than SHADE_PROGRAMS_KEEP_DAYS are

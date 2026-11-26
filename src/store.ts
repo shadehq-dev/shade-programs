@@ -38,9 +38,9 @@ export const ProgramRecord = z.object({
   /** Restarts since it last ran steadily. */
   restarts: z.number().int().min(0),
   startedAt: z.string().optional(),
-  /** The program's own token on the egress proxy (step H4). */
+  /** The program's own token on the egress proxy. */
   egressToken: z.string().optional(),
-  /** Its token on SHADE's API (step H6), from its last start: never logged, never answered by the API. */
+  /** Its token on SHADE's API, from its last start: never logged, never answered by the API. */
   shadeToken: z.string().optional(),
   lastExitCode: z.number().int().optional()
 })

@@ -1,19 +1,63 @@
 # shade-programs
 
-A host for a SHADE instance's own programs: a business's own code in any language, as containers, approved and watched
-from SHADE's admin (SHADE's decision 0002 point 14). One host serves one instance, so one business's code never shares a host
-with another's. SHADE never needs it: an instance without a host runs as before.
+shade-programs runs a business's own programs beside its SHADE instance. A program is the business's own code, in any
+language, packed as a container image: a price model, an import job, a small service a plugin calls. An admin adds it in
+SHADE's admin, reviews what it asks for and approves it, like a plugin; shade-programs then pulls the image, scans it,
+runs it with tight limits and keeps its logs and metrics, which the admin reads in SHADE.
 
-**Pre-release.** This repository is being built in steps (SHADE's plan for the host, in the SHADE workspace's `plans/`, written under the old name `shade-services`):
+One shade-programs serves one SHADE instance, so one business's code never shares it with another's. SHADE never needs
+it: an instance without it runs as before, with no Programs to run. Below, *the host* means shade-programs.
 
-| Step | What | State |
-| --- | --- | --- |
-| H1 | The repository, its image and CI; the program declaration (`program.json`) and the host's API with its token | built |
-| H2 | SHADE's side: programs in the admin, approved like plugins, a token per program | built |
-| H3 | Running programs: the image scanned, limits, a network each, gVisor for untrusted ones | built |
-| H4 | Oversight: outgoing calls through an egress proxy, logs and metrics | built |
-| H5 | SHADE calling a program; personal data found, exported and erased | built |
-| H6 | A rehearsal beside a test instance, and the first release | rehearsal prepared (a program's token and SHADE's address given to it, the example program); release to do |
+## What it needs
+
+- **Docker.** shade-programs drives Docker with the `docker` command and is the one container that holds the Docker
+  socket; no program ever gets it.
+- **gVisor (`runsc`), for untrusted programs.** A program an admin approves as untrusted runs under gVisor, and by
+  default never starts where Docker lacks it. Trusted programs run in ordinary containers. Docker Desktop works
+  without `runsc`: trusted programs run there as they would on a server, and with `SHADE_PROGRAMS_GVISOR=off`
+  untrusted ones run in plain containers too, which is for development only.
+- **A SHADE instance** that it can reach and that can reach it, usually on the same Docker network.
+
+## Deploying it
+
+Make a token both sides share, at least 32 characters (`openssl rand -hex 32`), and run the image beside the instance,
+on its network, with the Docker socket and the socket's group:
+
+```sh
+docker run -d --name shade-programs --restart unless-stopped --network <the instance's network> \
+  -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
+  -v shade-programs-data:/data \
+  -e SHADE_PROGRAMS_TOKEN=<the token> \
+  -e SHADE_API_URL=http://<the instance's API container>:3000 \
+  -e SHADE_PROGRAMS_CONTAINER=shade-programs \
+  ghcr.io/shadehq-dev/shade-programs:<version>
+```
+
+No port needs publishing: the instance reaches it on the shared network. On Coolify, add it as a Docker Compose
+resource with the same settings, and set `SHADE_PROGRAMS_CONTAINER` to the name Coolify gives the container.
+
+Its logs then say `egress proxy on 3128` and `listening on 8090`, and `GET /health` answers `{ "ok": true }`. A start
+with a wrong or missing setting stops with the setting's name.
+
+## Connecting SHADE
+
+In the SHADE instance's environment (its `admin`, `public` and `worker` containers), set both of these and redeploy it:
+
+```
+SHADE_PROGRAMS_URL=http://shade-programs:8090
+SHADE_PROGRAMS_TOKEN=<the same token as shade-programs'>
+```
+
+They go together: with only one of them the instance refuses to start. **Programs** in SHADE's admin then lists the
+programs, and a wrong token shows there as refused. From there an admin adds a program by pasting its declaration
+(below), approves it and starts it; every start gives the program a new token on SHADE's API.
+
+## Stopping and starting it
+
+`docker stop shade-programs` stops shade-programs itself, not the programs: their containers go on running. When it
+starts again it picks them up, follows what still runs and starts again what should run. Updating shade-programs to a
+new image is therefore a stop and a start, with no break for the programs. To stop a program, stop it from SHADE's
+admin.
 
 ## A program's declaration
 
@@ -37,23 +81,7 @@ data it keeps (`personalData: { purpose, kept }`, `kept` being `person` for data
 data kept by SHADE's user account ids). A program that keeps personal data serves at least one port: SHADE finds and
 erases that data through it (below).
 
-## Running it
-
-```sh
-pnpm install
-SHADE_PROGRAMS_TOKEN=<at least 32 characters> SHADE_API_URL=http://localhost:3000 pnpm dev
-```
-
-The host drives Docker with the `docker` command, as Coolify does. It is the one component that holds the Docker
-socket; no program ever gets it. Its image carries the `docker` command; give the container the socket and the
-socket's group:
-
-```sh
-docker run -d --name shade-programs \
-  -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
-  -v shade-programs-data:/data -e SHADE_PROGRAMS_TOKEN=… -e SHADE_API_URL=http://shade-api:3000 -e SHADE_PROGRAMS_CONTAINER=shade-programs \
-  ghcr.io/shadehq-dev/shade-programs
-```
+## Settings
 
 | Setting | Meaning |
 | --- | --- |
@@ -170,7 +198,12 @@ with the token the host gives it (`/shade`), makes an outgoing call through the 
 notes about people in memory that SHADE finds and erases through the personal data convention. Its README says how to
 build, push and pin it.
 
-## Checks
+## Developing it
+
+```sh
+pnpm install
+SHADE_PROGRAMS_TOKEN=<at least 32 characters> SHADE_API_URL=http://localhost:3000 pnpm dev
+```
 
 `pnpm typecheck`, `pnpm test` and `pnpm build` check it; the tests use a fake Docker. With Docker on the machine,
 `SHADE_PROGRAMS_DOCKER_TESTS=1 pnpm test` also runs a real program, and with

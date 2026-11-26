@@ -14,7 +14,7 @@ const Env = z.object({
    * program gets it as SHADE_API_URL, and the egress proxy lets them reach this one origin, private or plain http.
    */
   SHADE_API_URL: z.url({ protocol: /^https?$/, error: 'SHADE_API_URL must be the http or https address of the API of the SHADE instance, as the programs reach it' }),
-  /** The folder where the host keeps its state (and, from step H4, logs and metrics). */
+  /** The folder where the host keeps its state (and logs and metrics). */
   SHADE_PROGRAMS_DATA: z.string().min(1).default('./data'),
   /** `on`: untrusted programs run under gVisor (`runsc`) and never start without it. `off`: for development only. */
   SHADE_PROGRAMS_GVISOR: z.enum(['on', 'off']).default('on'),

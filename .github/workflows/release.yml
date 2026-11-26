@@ -1,6 +1,6 @@
 name: Release
 
-# A release (SHADE's plan for shade-programs, step H6): pushing a tag `v<version>` that matches package.json checks the
+# A release: pushing a tag `v<version>` that matches package.json checks the
 # code, builds the image once, scans it with the same Trivy as CI, and pushes it to GitHub's container registry as
 # ghcr.io/shadehq-dev/shade-programs:<version>. Nothing else starts it, so it costs no minutes until a tag is pushed.
 
