@@ -4,7 +4,7 @@
  */
 
 /*
- * Addresses no outgoing call of a plugin, a webhook or the sandbox may reach (decision 0008 point 3): everything that
+ * Addresses no outgoing call of a plugin, a webhook or the sandbox may reach (decision 0011 point 13): everything that
  * is not the public internet. Wider than INTERNAL_NETWORKS (which says who our proxies are): it adds carrier-grade NAT,
  * "this network", multicast and the reserved ranges, and for IPv6 the forms that carry an IPv4 address inside
  * (`::ffff:127.0.0.1`, written `::ffff:7f00:1` too, NAT64 and 6to4), which are judged by that IPv4 address. Cloud

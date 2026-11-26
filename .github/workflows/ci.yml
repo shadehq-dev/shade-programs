@@ -27,7 +27,7 @@ permissions:
 jobs:
   security:
     name: Secrets in this repository's history
-    # Decision 0019: gitleaks over every commit of this repository (the image pinned by digest, as SHADE's
+    # Decision 0018: gitleaks over every commit of this repository (the image pinned by digest, as SHADE's
     # scripts/security-scan.mjs pins it). The runner's own user, so git inside the container trusts the checkout.
     if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest

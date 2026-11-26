@@ -170,7 +170,7 @@ never anywhere else.
 
 **Personal data.** A program that declares `personalData` answers two fixed paths on its first port, which the host
 calls for SHADE when an admin finds or erases what is kept about a person, or a user downloads their own data
-(SHADE's decision 0018). The person is `{ "email": "…" }` for a program that keeps data by address (`kept: person`),
+(SHADE's decision 0017). The person is `{ "email": "…" }` for a program that keeps data by address (`kept: person`),
 or `{ "userIds": ["…"] }`, the ids of that person's user accounts, for one that keeps it by account (`kept: user`):
 - `POST /.well-known/shade/personal-data/find` answers `{ "records": [...] }`: everything it keeps about them, as
   SHADE shows and exports it (at most 10,000 records);
