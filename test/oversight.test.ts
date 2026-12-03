@@ -106,8 +106,8 @@ describe('the logs and metrics API', () => {
   it('serves the kept logs and samples of a registered program', async () => {
     const { dir, docker, recorder } = await setup()
     const store = await Store.open(dir)
-    const manager = new ProgramManager({ runtime: docker.runtime, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128, recorder })
-    await manager.register(ProgramDeclaration.parse({ name: 'price-model', description: 'x', image: `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`, limits: { cpus: 1, memoryMb: 64, diskMb: 16 } }), true)
+    const manager = new ProgramManager({ runtime: docker.runtime, store, storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128, recorder })
+    await manager.register(ProgramDeclaration.parse({ name: 'price-model', description: 'x', image: `ghcr.io/acme/model@sha256:${'a'.repeat(64)}`, limits: { cpus: 1, memoryMb: 64, diskMb: 16 } }))
     docker.state.stdout = '2026-11-04T09:00:00Z hello\n'
     docker.state.stats = `${JSON.stringify({ Name: 'shade-prog-price-model', CPUPerc: '2%', MemUsage: '1MiB / 64MiB', NetIO: '0B / 0B', BlockIO: '0B / 0B', PIDs: '1' })}\n`
     await recorder.tick()

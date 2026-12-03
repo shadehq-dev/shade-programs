@@ -12,10 +12,6 @@ it: an instance without it runs as before, with no Programs to run. Below, *the 
 
 - **Docker.** shade-programs drives Docker with the `docker` command and is the one container that holds the Docker
   socket; no program ever gets it.
-- **gVisor (`runsc`), for untrusted programs.** A program an admin approves as untrusted runs under gVisor, and by
-  default never starts where Docker lacks it. Trusted programs run in ordinary containers. Docker Desktop works
-  without `runsc`: trusted programs run there as they would on a server, and with `SHADE_PROGRAMS_GVISOR=off`
-  untrusted ones run in plain containers too, which is for development only.
 - **A SHADE instance** that it can reach and that can reach it, usually on the same Docker network.
 
 ## Deploying it
@@ -89,13 +85,14 @@ erases that data through it (below).
 | `SHADE_PROGRAMS_PORT` | Where it listens; 8090 by default. |
 | `SHADE_API_URL` | The SHADE instance it serves, as its programs reach it: an http or https address, on Coolify usually the instance's internal one (`http://<api container>:3000`). Required. Each program gets it as `SHADE_API_URL`, and its origin is the one place the egress proxy lets a program reach even when it is private or plain http. |
 | `SHADE_PROGRAMS_DATA` | The folder for its state (`state.json`); `./data` by default, `/data` in the image. |
-| `SHADE_PROGRAMS_GVISOR` | `on` (default): untrusted programs run under gVisor (`runsc`), and never start where Docker lacks it. `off`: in plain containers, for development only. |
 | `SHADE_PROGRAMS_STORAGE_LIMIT` | `auto` (default): a disk limit on the container's layer where the storage driver allows one (btrfs, zfs, devicemapper, overlay2 on xfs). `on` or `off` to choose. |
 | `SHADE_PROGRAMS_MAX_RESTARTS` | Restarts in a row before a program is marked failed; 10 by default. |
 | `SHADE_PROGRAMS_KEEP_DAYS` | How many days of each program's logs and metrics are kept; 14 by default. |
 | `SHADE_PROGRAMS_EGRESS_PORT` | Where the egress proxy listens; 3128 by default. |
 | `SHADE_PROGRAMS_CONTAINER` | The host's own container. The host joins each program's network with it, as `shade-egress`, so the program reaches the egress proxy. Unset (the host outside a container): the network's gateway, where Docker gives an internal network one. |
 | `SHADE_PROGRAMS_DOCKER` | The `docker` command to run; `docker` by default. |
+
+`SHADE_PROGRAMS_GVISOR` is gone: every program runs in a plain container, and the host ignores the setting if it is set.
 
 ## Its API
 
@@ -104,7 +101,7 @@ Every `/v1` route needs the token. `GET /health` needs none.
 | Route | What it does |
 | --- | --- |
 | `POST /v1/programs/check` | Checks a declaration: its normal form, or each problem in a line. Nothing runs. |
-| `POST /v1/programs` | Registers an approved declaration: `{ declaration, trusted }`. SHADE sends it once an admin approved it. |
+| `POST /v1/programs` | Registers an approved declaration: `{ declaration }`. SHADE sends it once an admin approved it. |
 | `GET /v1/programs`, `GET /v1/programs/:name` | The programs and their status: `pulling`, `scanning`, `running`, `restarting`, `failed` or `stopped`, with the error and the scan's findings when it failed. |
 | `POST /v1/programs/:name/start` | Starts it (202) with `{ "token": "…" }`, the program's token on SHADE's API, which SHADE issues fresh on every start: the rest goes on while SHADE follows the status. Without a token it is 422. |
 | `POST /v1/programs/:name/stop` | Stops it. Its container stays, so its logs can still be read. |
@@ -121,15 +118,15 @@ Every `/v1` route needs the token. `GET /health` needs none.
    never the Docker socket. A high or critical finding with a fix refuses the start, with the findings.
 3. It runs with every capability dropped, `no-new-privileges`, a read-only root with a `/tmp` of its disk limit, its
    CPU, memory and process limits, and a network of its own (`shade-prog-<name>`, internal: no way out). Never
-   privileged, never a mount, never a published port. Everything carries the label `shade-programs.program=<name>`.
-4. An untrusted program (`trusted: false`) runs under gVisor (`--runtime runsc`).
-5. It gets these variables: `SHADE_API_URL` (the host's, without a trailing slash), `SHADE_TOKEN` (its token on
+   privileged, never another runtime, never a mount, never a published port. Everything carries the label
+   `shade-programs.program=<name>`.
+4. It gets these variables: `SHADE_API_URL` (the host's, without a trailing slash), `SHADE_TOKEN` (its token on
    SHADE's API, from its last start) and `HTTPS_PROXY`, `HTTP_PROXY` (and lowercase) with its name and egress token.
    They hold secrets, so they never go on a command line: the container gets `--env NAME` without a value, and the
    value is in the `docker` command's own environment. The host keeps the token in its state (`state.json`, mode
    0600, in a folder of mode 0700), so a restart of the program or of the host keeps using it; it never logs it and
    no route answers it.
-6. When it stops on its own it starts again after 1 s, doubling to 5 min, with jitter. After too many restarts in a
+5. When it stops on its own it starts again after 1 s, doubling to 5 min, with jitter. After too many restarts in a
    row it is marked failed. A run longer than 5 minutes counts as steady and the count starts again.
 
 When the host restarts, it follows what still runs and starts again what should run.

@@ -21,7 +21,6 @@ const recorder = new Recorder({
 const programs = new ProgramManager({
   runtime,
   store,
-  gvisor: config.SHADE_PROGRAMS_GVISOR,
   storageLimit: config.SHADE_PROGRAMS_STORAGE_LIMIT,
   maxRestarts: config.SHADE_PROGRAMS_MAX_RESTARTS,
   apiUrl: config.SHADE_API_URL,

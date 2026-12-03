@@ -8,7 +8,7 @@ import { containerName, networkName, PROGRAM_LABEL } from './names.js'
  * The arguments of `docker run` for a program: confined as decision 0006 point 2.6 says. Exported for the tests, which
  * check every flag.
  */
-export function runArgs(declaration: ProgramDeclaration, options: { gvisor: boolean, storageLimit: boolean, env?: readonly string[], network?: string }): string[] {
+export function runArgs(declaration: ProgramDeclaration, options: { storageLimit: boolean, env?: readonly string[], network?: string }): string[] {
   const { name, limits } = declaration
   const args = [
     'run', '--detach',
@@ -30,7 +30,6 @@ export function runArgs(declaration: ProgramDeclaration, options: { gvisor: bool
     '--restart', 'no'
   ]
   if (options.storageLimit) args.push('--storage-opt', `size=${limits.diskMb}m`)
-  if (options.gvisor) args.push('--runtime', 'runsc')
   // Names only: Docker takes each value from the `docker` command's environment, never from its arguments.
   for (const key of options.env ?? []) args.push('--env', key)
   args.push(declaration.image)
@@ -39,11 +38,19 @@ export function runArgs(declaration: ProgramDeclaration, options: { gvisor: bool
 }
 
 /** Flags no program ever gets, in any spelling: a last check on the arguments, whatever built them. */
-const FORBIDDEN = new Set(['--privileged', '--cap-add', '--pid', '--ipc', '--uts', '--userns', '--cgroupns', '--cgroup-parent', '--device', '--device-cgroup-rule', '--gpus', '--volume', '-v', '--volumes-from', '--mount', '--publish', '-p', '--publish-all', '-P', '--net', '--network-alias', '--link', '--add-host', '--sysctl', '--oom-kill-disable', '--security-opt=', '--runtime='])
+const FORBIDDEN = new Set(['--privileged', '--cap-add', '--pid', '--ipc', '--uts', '--userns', '--cgroupns', '--cgroup-parent', '--device', '--device-cgroup-rule', '--gpus', '--volume', '-v', '--volumes-from', '--mount', '--publish', '-p', '--publish-all', '-P', '--net', '--network-alias', '--link', '--add-host', '--sysctl', '--oom-kill-disable', '--security-opt=', '--runtime', '--cidfile', '--env-file'])
+
+/** Flags a program gets only with the values `runArgs` gives them, in either spelling. */
+const ONLY = new Map([
+  ['--security-opt', ['no-new-privileges']],
+  ['--log-driver', ['local']],
+  ['--log-opt', ['max-size=10m', 'max-file=3']]
+])
 
 /**
  * Refuses arguments that would loosen a program's confinement. Every flag before the image is read in both spellings,
- * `--flag value` and `--flag=value`, and a short flag with its value attached (`-v/host:/x`) counts as that flag.
+ * `--flag value` and `--flag=value`. A short flag stands alone, its value in the next argument: one joined to more
+ * (`-v/host:/x`, `-dP`) is refused.
  */
 export function assertConfined(args: string[]): void {
   const image = args.findIndex((arg, index) => index > 0 && !arg.startsWith('-') && !args[index - 1]!.startsWith('-'))
@@ -52,11 +59,11 @@ export function assertConfined(args: string[]): void {
   flags.forEach((arg, index) => {
     if (arg.includes('docker.sock')) throw new Error('A program never gets the Docker socket')
     if (!arg.startsWith('-')) return
-    const [flag, attached] = arg.startsWith('--') ? arg.split(/=(.*)/s) as [string, string | undefined] : [arg.slice(0, 2), arg.length > 2 ? arg.slice(2) : undefined]
+    if (!arg.startsWith('--') && arg.length !== 2) throw new Error(`A program never runs with ${arg.slice(0, 2)} joined to more: a short flag's value is its own argument`)
+    const [flag, attached] = arg.startsWith('--') ? arg.split(/=(.*)/s) as [string, string | undefined] : [arg, undefined]
     const value = attached ?? flags[index + 1] ?? ''
     if (FORBIDDEN.has(flag) || (attached !== undefined && FORBIDDEN.has(`${flag}=`))) throw new Error(`A program never runs with ${flag}`)
-    if (flag === '--security-opt' && value !== 'no-new-privileges') throw new Error(`A program never runs with --security-opt ${value}`)
-    if (flag === '--runtime' && value !== 'runsc') throw new Error(`A program never runs with --runtime ${value}`)
+    if (ONLY.has(flag) && !ONLY.get(flag)!.includes(value)) throw new Error(`A program never runs with ${flag} ${value}`)
     if (flag === '--network') {
       if (network !== undefined || !value.startsWith('shade-prog-')) throw new Error('A program runs on its own network only')
       network = value
