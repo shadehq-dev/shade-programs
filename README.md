@@ -92,6 +92,8 @@ erases that data through it (below).
 | `SHADE_PROGRAMS_CONTAINER` | The host's own container. The host joins each program's network with it, as `shade-egress`, so the program reaches the egress proxy. Unset (the host outside a container): the network's gateway, where Docker gives an internal network one. |
 | `SHADE_PROGRAMS_DOCKER` | The `docker` command to run; `docker` by default. |
 
+`SHADE_PROGRAMS_GVISOR` is gone: every program runs in a plain container, and the host ignores the setting if it is set.
+
 ## Its API
 
 Every `/v1` route needs the token. `GET /health` needs none.
