@@ -12,8 +12,8 @@ const declaration = ProgramDeclaration.parse({
 })
 
 describe('the confinement check', () => {
-  it('never lets a program have privileges, the socket, mounts, published ports or another network', () => {
-    const args = runArgs(declaration, { gvisor: false, storageLimit: false })
+  it('never lets a program have privileges, the socket, mounts, published ports, another runtime or another network', () => {
+    const args = runArgs(declaration, { storageLimit: false })
     expect(() => assertConfined(args)).not.toThrow()
     const withExtra = (...extra: string[]) => () => assertConfined([...args.slice(0, -1), ...extra, image])
     expect(withExtra('--privileged')).toThrow('--privileged')
@@ -23,7 +23,8 @@ describe('the confinement check', () => {
     expect(withExtra('--publish', '8080:8080')).toThrow('--publish')
     expect(withExtra('--pid=host')).toThrow('--pid')
     expect(withExtra('--security-opt', 'seccomp=unconfined')).toThrow('seccomp=unconfined')
-    expect(withExtra('--runtime', 'runc')).toThrow('--runtime runc')
+    expect(withExtra('--runtime', 'runc')).toThrow('--runtime')
+    expect(withExtra('--runtime', 'runsc')).toThrow('--runtime')
     expect(withExtra('--security-opt=seccomp=unconfined')).toThrow('--security-opt')
     expect(withExtra('--runtime=runc')).toThrow('--runtime')
     expect(withExtra('-v/:/host')).toThrow('-v')

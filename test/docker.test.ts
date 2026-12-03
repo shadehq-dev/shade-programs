@@ -27,13 +27,13 @@ describe.skipIf(!enabled)('with the real Docker', () => {
 
   it('pulls, scans and runs a program confined, and restarts it when it stops', async () => {
     const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-programs-it-')))
-    const manager = new ProgramManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
+    const manager = new ProgramManager({ runtime: docker, store, storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000' })
     await manager.register(ProgramDeclaration.parse({
       name,
       description: 'An integration test',
       image: 'busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec',
       limits: { cpus: 0.5, memoryMb: 64, diskMb: 16, pids: 32 }
-    }), true)
+    }))
     await manager.start(name, `shd_${'d'.repeat(40)}`)
     const deadline = Date.now() + 9 * 60_000
     while (['pulling', 'scanning'].includes(manager.view(name).status) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 500))
@@ -67,7 +67,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
     const echo = `${name}-echo`
     const token = `shd_${'e'.repeat(40)}`
     const store = await Store.open(await mkdtemp(join(tmpdir(), 'shade-programs-it-')))
-    const manager = new ProgramManager({ runtime: docker, store, gvisor: 'off', storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
+    const manager = new ProgramManager({ runtime: docker, store, storageLimit: 'off', maxRestarts: 2, egressPort: 3128, apiUrl: 'http://shade-api:3000/' })
     try {
       await manager.register(ProgramDeclaration.parse({
         name: echo,
@@ -75,7 +75,7 @@ describe.skipIf(!enabled)('with the real Docker', () => {
         image: echoImage,
         limits: { cpus: 0.25, memoryMb: 128, diskMb: 16, pids: 32 },
         ports: [8080]
-      }), true)
+      }))
       await manager.start(echo, token)
       const deadline = Date.now() + 9 * 60_000
       while (['pulling', 'scanning'].includes(manager.view(echo).status) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 500))

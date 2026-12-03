@@ -20,10 +20,10 @@ describe('the host\'s state', () => {
   it('is kept in a JSON file and read back', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'shade-programs-'))
     const store = await Store.open(dir)
-    const manager = new ProgramManager({ runtime: fakeDocker().runtime, store, gvisor: 'on', storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128 })
-    await manager.register(declaration, false)
+    const manager = new ProgramManager({ runtime: fakeDocker().runtime, store, storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128 })
+    await manager.register(declaration)
     const again = await Store.open(dir)
-    expect(again.programs.get('price-model')).toMatchObject({ trusted: false, desired: 'stopped', status: 'stopped', declaration: { image } })
+    expect(again.programs.get('price-model')).toMatchObject({ desired: 'stopped', status: 'stopped', declaration: { image } })
     expect(JSON.parse(await readFile(join(dir, 'state.json'), 'utf8'))).toHaveProperty('programs.price-model')
     // Only the host's user reads it: it holds the programs' tokens.
     if (process.platform !== 'win32') {

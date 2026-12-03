@@ -15,7 +15,7 @@ import type { Finding, ProgramRecord, Store } from './store.js'
  * 2. scan it with Trivy, run as a container that gets the image on its input (never the Docker socket): a high or
  *    critical finding with a fix refuses the start, with the findings;
  * 3. run it with every capability dropped, no new privileges, a read-only root with a small /tmp, the declared limits
- *    and a network of its own with no way out; an untrusted one under gVisor (`runsc`).
+ *    and a network of its own with no way out.
  * When it stops on its own it is started again after a backoff (1 s doubling to 5 min, with jitter), and after too
  * many restarts in a row it is marked failed.
  * Its only way out is the host's egress proxy (egress.ts): the host joins the program's network as
@@ -34,8 +34,6 @@ const PULL_TIMEOUT_MS = 30 * 60_000
 export interface ManagerOptions {
   runtime: ContainerRuntime
   store: Store
-  /** `on`: untrusted programs run under gVisor and never start without it. `off`: in plain containers (development). */
-  gvisor: 'on' | 'off'
   /** `auto`: a storage limit where Docker's storage driver allows one; `on`: always; `off`: never. */
   storageLimit: 'auto' | 'on' | 'off'
   /** Restarts in a row before a program is marked failed. */
@@ -54,7 +52,6 @@ export interface ManagerOptions {
 
 /** What Docker says about itself, read once. */
 interface DockerInfo {
-  runtimes: string[]
   driver: string
   backingFilesystem: string | undefined
 }
@@ -73,12 +70,10 @@ interface Live {
 }
 
 /** A program as the API shows it. */
-function programView(record: ProgramRecord, gvisor: 'on' | 'off') {
+function programView(record: ProgramRecord) {
   return {
     name: record.declaration.name,
     image: record.declaration.image,
-    trusted: record.trusted,
-    isolation: !record.trusted && gvisor === 'on' ? 'gvisor' as const : 'container' as const,
     desired: record.desired,
     status: record.status,
     restarts: record.restarts,
@@ -128,7 +123,7 @@ export class ProgramManager {
 
   /** A program as the API shows it. */
   view(name: string) {
-    return programView(this.recordOf(name), this.options.gvisor)
+    return programView(this.recordOf(name))
   }
 
   /** A registered program's approved declaration (what a call may reach). */
@@ -137,7 +132,7 @@ export class ProgramManager {
   }
 
   list() {
-    return [...this.options.store.programs.values()].map(record => programView(record, this.options.gvisor))
+    return [...this.options.store.programs.values()].map(programView)
   }
 
   /** A line of the host's own in the program's log; a failure to write it never stops the work. */
@@ -164,13 +159,13 @@ export class ProgramManager {
    * Registers an approved declaration (SHADE's admin approved it: decision 0006 point 2.4). A stopped or failed program
    * takes the new declaration; one that runs or is starting must be stopped first.
    */
-  async register(declaration: ProgramDeclaration, trusted: boolean) {
+  async register(declaration: ProgramDeclaration) {
     const existing = this.options.store.programs.get(declaration.name)
     if (existing && !['stopped', 'failed'].includes(existing.status)) throw new HostError('CONFLICT', `${declaration.name} is ${existing.status}: stop it before registering it again`)
-    const record: ProgramRecord = { declaration, trusted, approvedAt: this.now().toISOString(), desired: 'stopped', status: 'stopped', restarts: 0, egressToken: randomBytes(24).toString('hex') }
+    const record: ProgramRecord = { declaration, approvedAt: this.now().toISOString(), desired: 'stopped', status: 'stopped', restarts: 0, egressToken: randomBytes(24).toString('hex') }
     this.options.store.programs.set(declaration.name, record)
     await this.options.store.save()
-    return programView(record, this.options.gvisor)
+    return programView(record)
   }
 
   /** Starts a program: the answer comes at once, the pull, scan and run go on (follow them with `view`). */
@@ -181,7 +176,7 @@ export class ProgramManager {
     const generation = ++live.generation
     await this.update(record, { desired: 'running', status: 'pulling', error: undefined, findings: undefined, restarts: 0, lastExitCode: undefined, shadeToken })
     live.work = this.launch(record, generation).catch(error => this.fail(record, generation, `The start stopped: ${(error as Error).message}`))
-    return programView(record, this.options.gvisor)
+    return programView(record)
   }
 
   /** Stops a program and keeps its container, so its logs stay readable. */
@@ -192,7 +187,7 @@ export class ProgramManager {
     await this.update(record, { desired: 'stopped', status: 'stopped', error: undefined })
     await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     await this.note(name, 'stopped')
-    return programView(record, this.options.gvisor)
+    return programView(record)
   }
 
   /**
@@ -299,9 +294,8 @@ export class ProgramManager {
         this.info = undefined
         throw new Error(`Docker did not answer: ${lastLine(result.stderr)}`)
       }
-      const info = JSON.parse(result.stdout) as { Runtimes?: Record<string, unknown>, Driver?: string, DriverStatus?: [string, string][] }
+      const info = JSON.parse(result.stdout) as { Driver?: string, DriverStatus?: [string, string][] }
       return {
-        runtimes: Object.keys(info.Runtimes ?? {}),
         driver: info.Driver ?? '',
         backingFilesystem: info.DriverStatus?.find(([key]) => key === 'Backing Filesystem')?.[1]
       }
@@ -319,11 +313,6 @@ export class ProgramManager {
   /** Pull, check, scan, run. Each step checks that no stop or newer start came in between. */
   private async launch(record: ProgramRecord, generation: number): Promise<void> {
     const { name, image } = record.declaration
-    const gvisor = !record.trusted && this.options.gvisor === 'on'
-    if (gvisor && !(await this.dockerInfo()).runtimes.includes('runsc')) {
-      return this.fail(record, generation, 'An untrusted program runs under gVisor, and Docker has no runsc runtime: install gVisor, or approve the program as trusted')
-    }
-
     const pulled = await this.runtime.docker(['pull', image], { timeoutMs: PULL_TIMEOUT_MS })
     if (this.stale(name, generation)) return
     if (pulled.code !== 0) return this.fail(record, generation, `The image could not be pulled: ${lastLine(pulled.stderr)}`)
@@ -360,7 +349,7 @@ export class ProgramManager {
     await this.options.recorder?.collect(name).catch(() => {})
     await this.runtime.docker(['rm', '--force', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
     if (this.stale(name, generation)) return
-    const run = await this.runtime.docker(runArgs(record.declaration, { gvisor, storageLimit: await this.storageLimit(), env: Object.keys(env) }), { timeoutMs: COMMAND_TIMEOUT_MS, env })
+    const run = await this.runtime.docker(runArgs(record.declaration, { storageLimit: await this.storageLimit(), env: Object.keys(env) }), { timeoutMs: COMMAND_TIMEOUT_MS, env })
     if (this.stale(name, generation)) {
       // A stop came while it started: it does not run.
       await this.runtime.docker(['stop', '--time', '10', containerName(name)], { timeoutMs: COMMAND_TIMEOUT_MS })
@@ -368,7 +357,7 @@ export class ProgramManager {
     }
     if (run.code !== 0) return this.fail(record, generation, `Docker did not start it: ${lastLine(run.stderr)}`)
     await this.update(record, { status: 'running', startedAt: this.now().toISOString() })
-    await this.note(name, `started ${image}${gvisor ? ' under gVisor' : ''}`)
+    await this.note(name, `started ${image}`)
     return this.watch(record, generation)
   }
 

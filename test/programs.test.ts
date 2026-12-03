@@ -24,18 +24,18 @@ function setup(handlers: Record<string, Handler> = {}, options: Partial<ManagerO
   const docker = fakeDocker(handlers)
   const store = new MemoryStore()
   let now = Date.parse('2026-11-04T10:00:00Z')
-  const manager = new ProgramManager({ runtime: docker.runtime, store, gvisor: 'on', storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128, random: () => 0, now: () => new Date(now), ...options })
+  const manager = new ProgramManager({ runtime: docker.runtime, store, storageLimit: 'auto', maxRestarts: 3, apiUrl: API_URL, egressPort: 3128, random: () => 0, now: () => new Date(now), ...options })
   return { docker, store, manager, advance: (ms: number) => (now += ms) }
 }
 
 describe('starting a program', () => {
   it('pulls the pinned image, checks its digest, scans it, then runs it confined on its own network', async () => {
     const { docker, manager, store } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     const token = store.programs.get('price-model')!.egressToken!
     expect((await manager.start('price-model', SHADE_TOKEN)).status).toBe('pulling')
     await flush()
-    expect(manager.view('price-model')).toMatchObject({ status: 'running', trusted: true, isolation: 'container', restarts: 0 })
+    expect(manager.view('price-model')).toMatchObject({ status: 'running', restarts: 0 })
     expect(docker.kinds()).toEqual(['pull', 'image inspect', 'scan', 'network inspect', 'network create', 'network inspect', 'rm', 'info', 'run', 'wait'])
     expect(docker.call('pull')!.args).toEqual(['pull', image])
     expect(docker.call('network create')!.args).toEqual(['network', 'create', '--internal', '--label', 'shade-programs.program=price-model', 'shade-prog-price-model'])
@@ -71,7 +71,7 @@ describe('starting a program', () => {
 
   it('keeps SHADE\'s token for restarts and never shows it, and a new start brings a new one', async () => {
     const { docker, manager, store } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(store.programs.get('price-model')!.shadeToken).toBe(SHADE_TOKEN)
@@ -88,7 +88,7 @@ describe('starting a program', () => {
 
   it('gives the API\'s address without a trailing slash', async () => {
     const { docker, manager } = setup({}, { apiUrl: 'https://api.example.org/' })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(docker.call('run')!.options?.env?.SHADE_API_URL).toBe('https://api.example.org')
@@ -96,7 +96,7 @@ describe('starting a program', () => {
 
   it('joins the host\'s own container to the program\'s network as the egress, when it runs in one', async () => {
     const { docker, manager } = setup({ 'network connect': () => failed('Error response from daemon: endpoint with name shade-programs already exists in network shade-prog-price-model') }, { hostContainer: 'shade-programs', egressPort: 3200 })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model').status).toBe('running')
@@ -108,47 +108,33 @@ describe('starting a program', () => {
 
   it('refuses a program that declares hosts when its network has no way to the egress', async () => {
     const { manager } = setup({ 'network inspect': args => (args.includes('{{.Internal}}') ? ok('true\n') : ok('\n')) })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model')).toMatchObject({ status: 'failed', error: expect.stringMatching(/no way to the egress proxy/) })
     expect(manager.egressGrant('price-model')).toBeUndefined()
   })
 
-  it('runs an untrusted program under gVisor, and refuses it when Docker has no runsc', async () => {
+  it('runs every program in a plain container, with no other runtime', async () => {
     const { docker, manager } = setup()
-    await manager.register(declaration, false)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
-    expect(manager.view('price-model')).toMatchObject({ status: 'running', isolation: 'gvisor' })
-    expect(docker.call('run')!.args.join(' ')).toContain('--runtime runsc')
-
-    const missing = setup({ info: () => ok(JSON.stringify({ Runtimes: { runc: {} }, Driver: 'overlay2' })) })
-    await missing.manager.register(declaration, false)
-    await missing.manager.start('price-model', SHADE_TOKEN)
-    await flush()
-    expect(missing.manager.view('price-model')).toMatchObject({ status: 'failed', desired: 'stopped', error: expect.stringMatching(/no runsc runtime/) })
-    expect(missing.docker.kinds()).toEqual(['info'])
-  })
-
-  it('runs an untrusted program in a plain container when gVisor is switched off', async () => {
-    const { docker, manager } = setup({}, { gvisor: 'off' })
-    await manager.register(declaration, false)
-    await manager.start('price-model', SHADE_TOKEN)
-    await flush()
-    expect(manager.view('price-model')).toMatchObject({ status: 'running', isolation: 'container' })
-    expect(docker.call('run')!.args).not.toContain('--runtime')
+    expect(manager.view('price-model')).toMatchObject({ status: 'running' })
+    expect(manager.view('price-model')).not.toHaveProperty('trusted')
+    expect(manager.view('price-model')).not.toHaveProperty('isolation')
+    expect(docker.call('run')!.args.join(' ')).not.toContain('--runtime')
   })
 
   it('limits the disk where the storage driver allows it', async () => {
-    const xfs = setup({ info: () => ok(JSON.stringify({ Runtimes: {}, Driver: 'overlay2', DriverStatus: [['Backing Filesystem', 'xfs']] })) })
-    await xfs.manager.register(declaration, true)
+    const xfs = setup({ info: () => ok(JSON.stringify({ Driver: 'overlay2', DriverStatus: [['Backing Filesystem', 'xfs']] })) })
+    await xfs.manager.register(declaration)
     await xfs.manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(xfs.docker.call('run')!.args.join(' ')).toContain('--storage-opt size=1024m')
 
     const off = setup({}, { storageLimit: 'off' })
-    await off.manager.register(declaration, true)
+    await off.manager.register(declaration)
     await off.manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(off.docker.call('run')!.args).not.toContain('--storage-opt')
@@ -157,7 +143,7 @@ describe('starting a program', () => {
 
   it('refuses an image whose digest is not the approved one', async () => {
     const { docker, manager } = setup({ 'image inspect': () => ok(JSON.stringify([`ghcr.io/acme/model@sha256:${'b'.repeat(64)}`])) })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model')).toMatchObject({ status: 'failed', error: `The pulled image does not have the approved digest sha256:${'a'.repeat(64)}` })
@@ -166,7 +152,7 @@ describe('starting a program', () => {
 
   it('refuses an image the pull cannot get', async () => {
     const { manager } = setup({ pull: () => failed('Error response from daemon: manifest unknown') })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model')).toMatchObject({ status: 'failed', error: 'The image could not be pulled: Error response from daemon: manifest unknown' })
@@ -175,7 +161,7 @@ describe('starting a program', () => {
   it('refuses the start when the scan finds a high or critical vulnerability with a fix, with the findings', async () => {
     const report = { Results: [{ Target: 'debian', Vulnerabilities: [{ VulnerabilityID: 'CVE-2026-0001', PkgName: 'openssl', InstalledVersion: '3.0.1', FixedVersion: '3.0.2', Severity: 'CRITICAL', Title: 'A flaw' }] }] }
     const { docker, manager } = setup({ scan: () => failed('', JSON.stringify(report)) })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model')).toMatchObject({
@@ -189,7 +175,7 @@ describe('starting a program', () => {
 
   it('refuses the start when the scan does not finish', async () => {
     const { docker, manager } = setup({ scan: () => failed('FATAL: database download failed') })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model')).toMatchObject({ status: 'failed', error: 'The image scan did not finish: FATAL: database download failed' })
@@ -198,7 +184,7 @@ describe('starting a program', () => {
 
   it('refuses a network of its name that is not internal', async () => {
     const { manager } = setup({ 'network inspect': () => ok('false\n') })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     expect(manager.view('price-model')).toMatchObject({ status: 'failed', error: 'The network shade-prog-price-model exists and is not internal: remove it' })
@@ -206,11 +192,11 @@ describe('starting a program', () => {
 
   it('refuses a second start and a new registration while it runs', async () => {
     const { manager } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     await expect(manager.start('price-model', SHADE_TOKEN)).rejects.toMatchObject({ code: 'CONFLICT' })
-    await expect(manager.register(declaration, true)).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(manager.register(declaration)).rejects.toMatchObject({ code: 'CONFLICT' })
     await expect(manager.start('nothing', SHADE_TOKEN)).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })
@@ -225,7 +211,7 @@ describe('restarts', () => {
 
   it('starts a stopped container again after 1 s, 2 s, 4 s, and marks it failed after too many', async () => {
     const { docker, manager } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     const starts = () => docker.kinds().filter(kind => kind === 'start').length
@@ -264,7 +250,7 @@ describe('restarts', () => {
 
   it('counts again from one after a steady run', async () => {
     const { docker, manager, advance } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     docker.exit(1)
@@ -279,7 +265,7 @@ describe('restarts', () => {
 
   it('a stop during the backoff stops it for good', async () => {
     const { docker, manager } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     docker.exit(1)
@@ -296,7 +282,7 @@ describe('restarts', () => {
 describe('stopping, logs and a restart of the host', () => {
   it('stops a running program and keeps its container for its logs', async () => {
     const { docker, manager } = setup({ logs: () => ({ code: 0, stdout: '2026-11-04T10:00:02Z b\n2026-11-04T10:00:00Z a\n', stderr: '2026-11-04T10:00:01Z oops\n' }) })
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     await manager.start('price-model', SHADE_TOKEN)
     await flush()
     await manager.stop('price-model')
@@ -312,9 +298,9 @@ describe('stopping, logs and a restart of the host', () => {
     const { docker, store, manager } = setup({ inspect: args => ok(args.at(-1) === 'shade-prog-still' ? 'true\n' : 'false\n') })
     const still = ProgramDeclaration.parse({ ...declaration, name: 'still' })
     const gone = ProgramDeclaration.parse({ ...declaration, name: 'gone' })
-    store.programs.set('still', { declaration: still, trusted: true, approvedAt: '', desired: 'running', status: 'running', restarts: 0 })
-    store.programs.set('gone', { declaration: gone, trusted: true, approvedAt: '', desired: 'running', status: 'running', restarts: 0, shadeToken: SHADE_TOKEN })
-    store.programs.set('idle', { declaration: ProgramDeclaration.parse({ ...declaration, name: 'idle' }), trusted: true, approvedAt: '', desired: 'stopped', status: 'scanning', restarts: 0 })
+    store.programs.set('still', { declaration: still, approvedAt: '', desired: 'running', status: 'running', restarts: 0 })
+    store.programs.set('gone', { declaration: gone, approvedAt: '', desired: 'running', status: 'running', restarts: 0, shadeToken: SHADE_TOKEN })
+    store.programs.set('idle', { declaration: ProgramDeclaration.parse({ ...declaration, name: 'idle' }), approvedAt: '', desired: 'stopped', status: 'scanning', restarts: 0 })
     await manager.resume()
     await flush()
     expect(manager.view('still').status).toBe('running')
@@ -337,11 +323,11 @@ describe('the programs API', () => {
     const send = (path: string, method = 'GET', body?: unknown) => app.request(path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
     expect((await app.request('/v1/programs', { method: 'POST', body: '{}' })).status).toBe(401)
-    expect((await send('/v1/programs', 'POST', { declaration: { ...declaration, image: 'acme:latest' }, trusted: true })).status).toBe(422)
-    expect((await send('/v1/programs', 'POST', { declaration, trusted: 'yes' })).status).toBe(422)
-    const registered = await send('/v1/programs', 'POST', { declaration, trusted: false })
+    expect((await send('/v1/programs', 'POST', { declaration: { ...declaration, image: 'acme:latest' } })).status).toBe(422)
+    expect((await send('/v1/programs', 'POST', { declaration, trusted: true })).status).toBe(422)
+    const registered = await send('/v1/programs', 'POST', { declaration })
     expect(registered.status).toBe(201)
-    expect(await registered.json()).toMatchObject({ program: { name: 'price-model', status: 'stopped', trusted: false, isolation: 'gvisor' } })
+    expect(await registered.json()).toMatchObject({ program: { name: 'price-model', status: 'stopped' } })
 
     expect((await send('/v1/programs/price-model/start', 'POST')).status).toBe(422)
     expect((await send('/v1/programs/price-model/start', 'POST', { token: 'short' })).status).toBe(422)

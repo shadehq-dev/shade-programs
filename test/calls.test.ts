@@ -154,12 +154,12 @@ describe('the calls API', () => {
   function setup() {
     const docker = fakeDocker({
       'network inspect': args => (args.includes('{{.Internal}}') ? ok('true\n') : ok('172.30.0.1\n')),
-      'info': () => ok(JSON.stringify({ Runtimes: { runsc: {} }, Driver: 'overlay2' })),
+      'info': () => ok(JSON.stringify({ Driver: 'overlay2' })),
       'inspect': () => ok(JSON.stringify({ 'shade-prog-price-model': { IPAddress: '172.30.0.5' }, 'bridge': { IPAddress: '10.0.0.9' } })),
       'wait': () => new Promise(() => {})
     })
     const store = new MemoryStore()
-    const manager = new ProgramManager({ runtime: docker.runtime, store, gvisor: 'on', storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128 })
+    const manager = new ProgramManager({ runtime: docker.runtime, store, storageLimit: 'off', maxRestarts: 3, apiUrl: 'http://shade-api:3000', egressPort: 3128 })
     const { fetchImpl, asked } = fakeFetch(url => new Response(url.pathname.startsWith('/.well-known') ? '{"records":[{"quote":1}]}' : 'pong'))
     const app = createApp({ SHADE_PROGRAMS_TOKEN: token }, manager, { logs: () => Promise.resolve([]), metrics: () => Promise.resolve([]) } as unknown as Recorder, { fetchImpl })
     const send = (path: string, method = 'GET', body?: unknown, auth = headers) => app.request(path, { method, headers: auth, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -168,7 +168,7 @@ describe('the calls API', () => {
 
   it('calls a running program with the token only, and takes a revoked one off the host', async () => {
     const { manager, send, asked, docker } = setup()
-    await manager.register(declaration, true)
+    await manager.register(declaration)
     expect((await send('/v1/programs/price-model/call', 'POST', { method: 'GET', path: '/ping' })).status).toBe(409)
     await manager.start('price-model', SHADE_TOKEN)
     await new Promise(resolve => setImmediate(resolve))

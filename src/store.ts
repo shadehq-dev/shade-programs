@@ -25,8 +25,6 @@ export type Finding = z.infer<typeof Finding>
 
 export const ProgramRecord = z.object({
   declaration: ProgramDeclaration,
-  /** Set by the approval: a trusted program runs in a plain container, an untrusted one under gVisor. */
-  trusted: z.boolean(),
   approvedAt: z.string(),
   /** Whether it should run: a restart of the host starts again what should run. */
   desired: z.enum(['running', 'stopped']),

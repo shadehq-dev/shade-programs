@@ -12,7 +12,7 @@ import type { ProgramManager } from './programs.js'
  * The host's API (decision 0006 point 2), reached only by its SHADE instance:
  * - `GET /health`: whether it answers, for the container's health check; no token.
  * - `POST /v1/programs/check`: a `program.json` checked, its normalised form or each problem in a line; nothing runs.
- * - `POST /v1/programs`: an approved declaration registered, `{ declaration, trusted }`.
+ * - `POST /v1/programs`: an approved declaration registered, `{ declaration }`.
  * - `GET /v1/programs`, `GET /v1/programs/:name`: their status (pulling, scanning, running, restarting, failed, stopped).
  * - `POST /v1/programs/:name/start` with `{ token }`, its token on SHADE's API, and `/stop`: a start answers
  *   at once (202); follow it with the status. The token is kept, never answered or logged.
@@ -39,7 +39,7 @@ function sinceOf(value: string | undefined, fallback: string | undefined): strin
 /** The two operations of the personal data convention; the route's pattern lets nothing else through. */
 const Operation = z.enum(['find', 'erase'])
 
-const Registration = z.strictObject({ declaration: z.unknown(), trusted: z.boolean().default(false) })
+const Registration = z.strictObject({ declaration: z.unknown() })
 
 /** A start: the program's token on SHADE's API, fresh from SHADE, given to the container as SHADE_TOKEN. */
 const Start = z.strictObject({ token: z.string().min(20).max(512).regex(/^[!-~]+$/, 'A token is printable characters without spaces') })
@@ -79,11 +79,11 @@ export function createApp(config: Pick<HostConfig, 'SHADE_PROGRAMS_TOKEN'>, prog
 
   app.post('/v1/programs', async (c) => {
     const body = Registration.safeParse(await c.req.json().catch(() => undefined))
-    if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { declaration, trusted } as JSON' } }, 422)
+    if (!body.success) return c.json({ error: { code: 'VALIDATION', message: 'Send { declaration } as JSON' } }, 422)
     const checked = checkDeclaration(body.data.declaration)
     if (!checked.ok) return c.json({ error: { code: 'VALIDATION', message: 'This is not a valid program declaration', problems: checked.problems } }, 422)
     try {
-      return c.json({ program: await programs.register(checked.declaration, body.data.trusted) }, 201)
+      return c.json({ program: await programs.register(checked.declaration) }, 201)
     } catch (error) {
       return refused(c, error)
     }

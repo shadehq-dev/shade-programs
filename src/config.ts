@@ -16,8 +16,6 @@ const Env = z.object({
   SHADE_API_URL: z.url({ protocol: /^https?$/, error: 'SHADE_API_URL must be the http or https address of the API of the SHADE instance, as the programs reach it' }),
   /** The folder where the host keeps its state (and logs and metrics). */
   SHADE_PROGRAMS_DATA: z.string().min(1).default('./data'),
-  /** `on`: untrusted programs run under gVisor (`runsc`) and never start without it. `off`: for development only. */
-  SHADE_PROGRAMS_GVISOR: z.enum(['on', 'off']).default('on'),
   /** `auto`: a disk limit on the container's layer where Docker's storage driver allows one. */
   SHADE_PROGRAMS_STORAGE_LIMIT: z.enum(['auto', 'on', 'off']).default('auto'),
   /** Restarts in a row before a program is marked failed. */
