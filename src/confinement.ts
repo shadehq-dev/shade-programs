@@ -4,6 +4,9 @@ import { containerName, networkName, PROGRAM_LABEL } from './names.js'
 // How a program's container is confined (decision 0006 point 2.6): every flag of its `docker run`, and a last check on
 // them, whatever built the arguments.
 
+/** The user every program runs as: a fixed unprivileged uid:gid, never root (decided 3 December 2026). */
+export const PROGRAM_USER = '65532:65532'
+
 /**
  * The arguments of `docker run` for a program: confined as decision 0006 point 2.6 says. Exported for the tests, which
  * check every flag.
@@ -16,6 +19,7 @@ export function runArgs(declaration: ProgramDeclaration, options: { storageLimit
     '--hostname', name,
     '--label', `${PROGRAM_LABEL}=${name}`,
     '--network', options.network ?? networkName(name),
+    '--user', PROGRAM_USER,
     '--cap-drop', 'ALL',
     '--security-opt', 'no-new-privileges',
     '--read-only',
@@ -42,6 +46,7 @@ const FORBIDDEN = new Set(['--privileged', '--cap-add', '--pid', '--ipc', '--uts
 
 /** Flags a program gets only with the values `runArgs` gives them, in either spelling. */
 const ONLY = new Map([
+  ['--user', [PROGRAM_USER]],
   ['--security-opt', ['no-new-privileges']],
   ['--log-driver', ['local']],
   ['--log-opt', ['max-size=10m', 'max-file=3']]

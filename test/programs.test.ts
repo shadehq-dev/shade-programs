@@ -50,6 +50,7 @@ describe('starting a program', () => {
       'run', '--detach', '--name', 'shade-prog-price-model', '--hostname', 'price-model',
       '--label', 'shade-programs.program=price-model',
       '--network', 'shade-prog-price-model',
+      '--user', '65532:65532',
       '--cap-drop', 'ALL',
       '--security-opt', 'no-new-privileges',
       '--read-only',

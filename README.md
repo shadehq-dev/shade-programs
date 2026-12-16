@@ -116,10 +116,10 @@ Every `/v1` route needs the token. `GET /health` needs none.
 1. The image is pulled by its digest, and the host checks Docker holds exactly that digest.
 2. Trivy scans it (`aquasec/trivy:0.76.2`, pinned by digest), run as a container that gets the image on its input,
    never the Docker socket. A high or critical finding with a fix refuses the start, with the findings.
-3. It runs with every capability dropped, `no-new-privileges`, a read-only root with a `/tmp` of its disk limit, its
-   CPU, memory and process limits, and a network of its own (`shade-prog-<name>`, internal: no way out). Never
-   privileged, never another runtime, never a mount, never a published port. Everything carries the label
-   `shade-programs.program=<name>`.
+3. It runs as a non-root user (`--user 65532:65532`), with every capability dropped, `no-new-privileges`, a read-only
+   root with a `/tmp` of its disk limit, its CPU, memory and process limits, and a network of its own
+   (`shade-prog-<name>`, internal: no way out). Never privileged, never another runtime, never a mount, never a
+   published port. Everything carries the label `shade-programs.program=<name>`.
 4. It gets these variables: `SHADE_API_URL` (the host's, without a trailing slash), `SHADE_TOKEN` (its token on
    SHADE's API, from its last start) and `HTTPS_PROXY`, `HTTP_PROXY` (and lowercase) with its name and egress token.
    They hold secrets, so they never go on a command line: the container gets `--env NAME` without a value, and the

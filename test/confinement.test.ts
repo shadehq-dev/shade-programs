@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertConfined, runArgs } from '../src/confinement.js'
+import { assertConfined, PROGRAM_USER, runArgs } from '../src/confinement.js'
 import { ProgramDeclaration } from '../src/declaration.js'
 import { IMAGE as image } from './testing/docker.js'
 
@@ -33,6 +33,17 @@ describe('the confinement check', () => {
     expect(withExtra('--network', 'shade-prog-other')).toThrow('its own network')
     expect(withExtra('--cap-add=SYS_ADMIN')).toThrow('--cap-add')
     expect(() => assertConfined(args.map(arg => (arg === 'shade-prog-price-model' ? 'host' : arg)))).toThrow('its own network')
+  })
+
+  it('runs every program as a non-root user, and refuses any other', () => {
+    const args = runArgs(declaration, { storageLimit: false })
+    expect(args).toContain('--user')
+    expect(args[args.indexOf('--user')! + 1]).toBe(PROGRAM_USER)
+    expect(PROGRAM_USER).not.toMatch(/^(0|root)/)
+    const withExtra = (...extra: string[]) => () => assertConfined([...args.slice(0, -1), ...extra, image])
+    expect(withExtra('--user', '0:0')).toThrow('--user 0:0')
+    expect(withExtra('--user=root')).toThrow('--user root')
+    expect(withExtra('--user', '1000:1000')).toThrow('--user 1000:1000')
   })
 
   it('refuses a short flag joined to more, and logging, a cidfile or an env file other than its own', () => {
