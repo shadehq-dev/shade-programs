@@ -14,8 +14,8 @@ import type { Finding, ProgramRecord, Store } from './store.js'
  * 1. pull its image by digest, and check that what Docker holds has that digest;
  * 2. scan it with Trivy, run as a container that gets the image on its input (never the Docker socket): a high or
  *    critical finding with a fix refuses the start, with the findings;
- * 3. run it with every capability dropped, no new privileges, a read-only root with a small /tmp, the declared limits
- *    and a network of its own with no way out.
+ * 3. run it as a non-root user, with every capability dropped, no new privileges, a read-only root with a small /tmp,
+ *    the declared limits and a network of its own with no way out.
  * When it stops on its own it is started again after a backoff (1 s doubling to 5 min, with jitter), and after too
  * many restarts in a row it is marked failed.
  * Its only way out is the host's egress proxy (egress.ts): the host joins the program's network as
