@@ -1,7 +1,7 @@
 # shade-programs' image (decision 0006 point 2): its API, built from TypeScript, run as the unprivileged node user.
 # The same pinned base as SHADE's image. It drives Docker with the `docker` command, copied from Docker's own image;
 # give it the socket and the socket's group (README).
-FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS build
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # Node 26's image has no corepack: pnpm comes from npm, at the version in package.json's `packageManager`.
@@ -10,9 +10,9 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN pnpm build && pnpm prune --prod
 
-FROM docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d AS docker
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker
 
-FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS runtime
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
 ENV NODE_ENV=production
 ENV SHADE_PROGRAMS_DATA=/data
 # The base's own packages get Debian's security fixes released since the digest above (Trivy fails the image on
